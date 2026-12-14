@@ -171,4 +171,24 @@ public class MintTest extends TestHarness {
 			assertEquals(before, save.objects().size());
 		}
 	}
+
+	@Test
+	public void movingAMintedObjectDoesNotMoveTheTemplate () throws Exception {
+		final SaveModel save = save();
+		final SaveObject template = template(save);
+		final uk.me.mantas.eternity.game.UnityEngine.Vector3 before = template.location();
+		final SaveObject minted = save.mint(template, identity(null), IDENTITY_ONLY, (t, c) -> {});
+
+		final uk.me.mantas.eternity.game.UnityEngine.Vector3 moved =
+			new uk.me.mantas.eternity.game.UnityEngine.Vector3();
+		moved.x = before.x + 123.5f;
+		moved.y = before.y + 45.25f;
+		moved.z = before.z + 67.75f;
+		minted.moveTo(template.levelName(), moved);
+
+		final uk.me.mantas.eternity.game.UnityEngine.Vector3 after = template.location();
+		assertEquals(before.x, after.x, 0.0001f);
+		assertEquals(before.y, after.y, 0.0001f);
+		assertEquals(before.z, after.z, 0.0001f);
+	}
 }

@@ -23,6 +23,7 @@ public class Reference {
 	public int count = 1;
 	public int id;
 	public boolean isProcessed;
+	public ReferenceTargetProperty target;
 
 	public Reference (int id) {
 		this.id = id;

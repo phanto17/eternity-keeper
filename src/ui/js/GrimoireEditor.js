@@ -218,11 +218,17 @@ var GrimoireEditor = function () {
 		return match.length > 0 ? match[0].spells : [];
 	};
 
-	var dirty = () => grimoires().some(grimoire => {
-		var now = (contents[grimoire.guid] || []).map(s => s.prefab).join('|');
+	var bookDirty = grimoire => {
+		if (contents[grimoire.guid] === undefined) {
+			return false;
+		}
+
+		var now = contents[grimoire.guid].map(s => s.prefab).join('|');
 		var was = storedSpells(grimoire.guid).map(s => s.prefab).join('|');
-		return contents[grimoire.guid] !== undefined && now !== was;
-	});
+		return now !== was;
+	};
+
+	var dirty = () => grimoires().some(bookDirty);
 
 	/** Whether anything is staged that Apply has not written yet. */
 	self.unapplied = () => dirty();
@@ -601,7 +607,7 @@ var GrimoireEditor = function () {
 		}
 
 		var payload = grimoires()
-			.filter(grimoire => contents[grimoire.guid] !== undefined)
+			.filter(bookDirty)
 			.map(grimoire => ({
 				guid: grimoire.guid
 				, spells: contents[grimoire.guid].map(spell => spell.prefab)
@@ -647,6 +653,8 @@ var GrimoireEditor = function () {
 		browseTotal = 0;
 	};
 
+	var searchTimer = null;
+
 	self.init = function () {
 		// The menu item is bound by SavedGame every time a save opens:
 		// Editor.js calls .off() on it whenever the save list is showing, so a
@@ -655,8 +663,11 @@ var GrimoireEditor = function () {
 		self.html.grmRevert.click(self.revert.bind(self));
 
 		self.html.grmSearch.keyup(() => {
-			browseOffset = 0;
-			fetchSpells();
+			clearTimeout(searchTimer);
+			searchTimer = setTimeout(() => {
+				browseOffset = 0;
+				fetchSpells();
+			}, 150);
 		});
 
 		self.html.grmBrowseMore.click(() => {

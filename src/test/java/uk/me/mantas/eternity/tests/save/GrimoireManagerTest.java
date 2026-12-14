@@ -278,4 +278,34 @@ public class GrimoireManagerTest extends TestHarness {
 				, "First_Level_4", "Fireball")
 			, spellsIn(saveDir));
 	}
+
+	@Test
+	public void growingSpellListRaisesCapacityToAtLeastItemCount () throws Exception {
+		final File saveDir = setupSave();
+		final File world = new File(saveDir, "MobileObjects.save");
+		// Shrink the list and Capacity to 1 first.
+		assertTrue(new GrimoireManager(saveDir).apply(Collections.singletonList(
+			new Change(GRIMOIRE, Collections.singletonList(spell("Chill_Fog", 1))))));
+		final DeserializedPackets shrunk = new PacketDeserializer(world).deserialize().get();
+		final uk.me.mantas.eternity.serializer.properties.CollectionProperty shrunkList =
+			(uk.me.mantas.eternity.serializer.properties.CollectionProperty)
+				uk.me.mantas.eternity.save.model.SaveModel.of(shrunk)
+					.object(GRIMOIRE).get().component("Grimoire").get().variable("SerializedSpellNames").get();
+		uk.me.mantas.eternity.serializer.properties.Property.update(
+			shrunkList.findProperty("Capacity").get(), 1);
+		shrunk.replace(world);
+
+		assertTrue(new GrimoireManager(saveDir).apply(Collections.singletonList(
+			new Change(GRIMOIRE, Arrays.asList(
+				spell("Chill_Fog", 1), spell("Slicken", 1), spell("Fireball", 3))))));
+
+		final DeserializedPackets after = new PacketDeserializer(world).deserialize().get();
+		final uk.me.mantas.eternity.serializer.properties.CollectionProperty afterList =
+			(uk.me.mantas.eternity.serializer.properties.CollectionProperty)
+				uk.me.mantas.eternity.save.model.SaveModel.of(after)
+					.object(GRIMOIRE).get().component("Grimoire").get().variable("SerializedSpellNames").get();
+		final int capacity = (Integer) afterList.<uk.me.mantas.eternity.serializer.properties.SimpleProperty>findProperty("Capacity").get().value;
+		assertTrue("Capacity " + capacity + " must be >= items " + afterList.items.size(),
+			capacity >= afterList.items.size());
+	}
 }

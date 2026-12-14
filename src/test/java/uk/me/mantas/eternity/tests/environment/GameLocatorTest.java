@@ -342,6 +342,26 @@ public class GameLocatorTest extends TestHarness {
 		assertTrue(result.notes.get(0).toLowerCase().contains("microsoft store"));
 	}
 
+	@Test
+	public void aSecondLocateDoesNotMutatePreviouslyReturnedNotes () throws IOException {
+		final File drive = tempDir();
+		final FakeRegistry registry = new FakeRegistry().subKeys(
+			"HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft"
+			+ "\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages"
+			, "...\\Packages\\ParadoxInteractive.PillarsofEternity-Microsof_1.2.6.0_x64__zfnrdv");
+
+		final GameLocator locator = new GameLocator(
+			registry, Collections.singletonList(drive), new HashMap<>());
+		final Result first = locator.locate();
+		assertEquals(1, first.notes.size());
+
+		assertTrue(new File(drive, "Pillars of Eternity/" + DATA).mkdirs());
+		final Result second = locator.locate();
+		assertTrue(second.installation.isPresent());
+		assertEquals(0, second.notes.size());
+		assertEquals("first result's notes must not be wiped by a later locate()", 1, first.notes.size());
+	}
+
 	private static String steam (final File drive) {
 		return new File(drive, "Steam").getAbsolutePath();
 	}

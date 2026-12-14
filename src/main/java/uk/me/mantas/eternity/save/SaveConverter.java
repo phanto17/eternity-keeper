@@ -33,10 +33,14 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Converts a save between the two ways Unity has named its core assembly, by
@@ -438,9 +442,28 @@ public class SaveConverter {
 				throw new IOException("Cannot create " + destinationFolder.getAbsolutePath());
 			}
 
-			try (final ZipFile outZip = new ZipFile(output)) {
-				outZip.addFiles(
-					new ArrayList<>(Arrays.asList(contents)), new ZipParameters());
+			final File partial = new File(destinationFolder,
+				output.getName() + "." + UUID.randomUUID().toString().replace("-", "").substring(0, 8) + ".converting");
+			try {
+				try (final ZipFile outZip = new ZipFile(partial)) {
+					outZip.addFiles(
+						new ArrayList<>(Arrays.asList(contents)), new ZipParameters());
+				}
+
+				if (!partial.isFile() || partial.length() < 1) {
+					throw new IOException("Nothing was written for " + output.getName());
+				}
+
+				try {
+					Files.move(partial.toPath(), output.toPath()
+						, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+				} catch (final AtomicMoveNotSupportedException e) {
+					Files.move(partial.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING);
+				}
+			} finally {
+				if (partial.exists() && !partial.delete()) {
+					partial.deleteOnExit();
+				}
 			}
 
 			return new Result(

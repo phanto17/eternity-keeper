@@ -1028,13 +1028,17 @@ public class SavedGameOpener implements Runnable {
 
 			if (usefulGlobal.equals("GlobalVariables") && packet.isPresent()) {
 				// TODO: deal with hashtables more generically.
-				@SuppressWarnings("unchecked")
-				final Map<String, JSONObject> data = ((Hashtable<String, Integer>) packet.get().Variables.get("m_data"))
-						.entrySet().stream()
-						.filter(entry -> isSupportedType(entry.getValue()))
-						.map(entry -> new SimpleEntry<>(entry.getKey(), recordType(entry.getValue())))
-						.collect(Collectors.toMap(Entry::getKey, Entry::getValue));
-				json.put("GlobalVariables", data);
+				final Object rawData = packet.get().Variables.get("m_data");
+				if (rawData instanceof Hashtable) {
+					@SuppressWarnings("unchecked")
+					final Map<String, JSONObject> data = ((Hashtable<String, Object>) rawData)
+							.entrySet().stream()
+							.filter(entry -> entry.getValue() != null)
+							.filter(entry -> isSupportedType(entry.getValue()))
+							.map(entry -> new SimpleEntry<>(entry.getKey(), recordType(entry.getValue())))
+							.collect(Collectors.toMap(Entry::getKey, Entry::getValue));
+					json.put("GlobalVariables", data);
+				}
 				continue;
 			}
 
@@ -1068,10 +1072,10 @@ public class SavedGameOpener implements Runnable {
 			return Optional.empty();
 		}
 
-		if (stats.get().get("OverrideName").get("value") != null
-				&& !stats.get().get("OverrideName").get("value").equals("")) {
-
-			name = (String) stats.get().get("OverrideName").get("value");
+		final JSONObject override = stats.get().get("OverrideName");
+		final Object overrideValue = override != null ? override.opt("value") : null;
+		if (overrideValue instanceof String && !((String) overrideValue).isEmpty()) {
+			name = (String) overrideValue;
 		} else if (isCompanion) {
 			// Keep the save's OverrideName empty; it lets the game choose its own
 			// language on load. The editor resolves the official display name
@@ -1436,6 +1440,7 @@ public class SavedGameOpener implements Runnable {
 
 		return findComponent(packet.ComponentPackets, component)
 				.map(c -> c.Variables.entrySet().stream()
+						.filter(entry -> entry.getValue() != null)
 						.filter(entry -> isSupportedType(entry.getValue()))
 						.map(entry -> new SimpleEntry<>(entry.getKey(), recordType(entry.getValue())))
 						.collect(Collectors.toMap(Entry::getKey, Entry::getValue)));
@@ -1519,11 +1524,13 @@ public class SavedGameOpener implements Runnable {
 				.map(c -> (String) c.Variables.get("m_textureLargePath"));
 
 		if (isCompanion && portraitSubPath.orElse("").length() < 1) {
-			final String name = extractName(packet);
+			final String portraitSlug = CompanionRegistry.byObjectName(packet.ObjectName)
+				.map(CompanionRegistry.Companion::portraitName)
+				.orElse(extractName(packet).toLowerCase().replace(" ", "_"));
 			portraitSubPath = Optional.of(
 					String.format(
 							Environment.getInstance().config().companionPortraitPath(),
-							name.toLowerCase().replace(" ", "_")));
+							portraitSlug));
 		}
 
 		return portraitFromSubPath(portraitSubPath);

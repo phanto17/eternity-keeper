@@ -203,4 +203,32 @@ public class SaveBackupsTest extends TestHarness {
 	public void noBackupsYetIsAnEmptyList () {
 		assertTrue(backups(10).list().isEmpty());
 	}
+
+	@Test
+	public void forThisProcessReturnsSharedInstanceForSameRoot () {
+		final SaveBackups first = SaveBackups.forThisProcess();
+		final SaveBackups second = SaveBackups.forThisProcess();
+		assertSame("concurrent callers must synchronize on the same SaveBackups monitor", first, second);
+	}
+
+	@Test
+	public void failedBackupLeavesNoOrphanFolderBehind () throws IOException {
+		final SaveBackups backups = backups(10);
+		final File disappearing = new File(saves, "vanished.savegame") {
+			@Override
+			public boolean isFile () {
+				return true;
+			}
+		};
+
+		try {
+			backups.backup(disappearing, Reason.DELETE);
+			fail("expected IOException when copy fails");
+		} catch (final IOException expected) {
+		}
+
+		final File[] remaining = root.listFiles();
+		assertTrue("no orphan backup folder may remain after copy failure",
+			remaining == null || remaining.length == 0);
+	}
 }

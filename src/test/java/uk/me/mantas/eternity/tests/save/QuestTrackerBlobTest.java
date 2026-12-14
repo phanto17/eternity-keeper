@@ -170,4 +170,60 @@ public class QuestTrackerBlobTest {
 
 		assertEquals(1, differing);
 	}
+
+	@Test
+	public void rejectsImpossibleMemberAndArrayCountsWithoutOom () {
+		// SYSTEM_CLASS_WITH_MEMBERS_AND_TYPES (0x04), objectId=1, name="A", memberCount=0x7fffffff
+		final byte[] hugeMembers = new byte[] {
+			0x04, 0x01, 0x00, 0x00, 0x00, 0x01, 'A',
+			(byte) 0xff, (byte) 0xff, (byte) 0xff, 0x7f
+		};
+		assertFalse(QuestTrackerBlob.parse(hugeMembers).isPresent());
+
+		// ARRAY_SINGLE_OBJECT (0x10), objectId=1, length=0x7fffffff
+		final byte[] hugeObjectArray = new byte[] {
+			0x10, 0x01, 0x00, 0x00, 0x00,
+			(byte) 0xff, (byte) 0xff, (byte) 0xff, 0x7f
+		};
+		assertFalse(QuestTrackerBlob.parse(hugeObjectArray).isPresent());
+
+		// ARRAY_SINGLE_OBJECT length=4, OBJECT_NULL_MULTIPLE (0x0E) count=0x7fffffff
+		final byte[] hugeNullRun = new byte[] {
+			0x10, 0x01, 0x00, 0x00, 0x00,
+			0x04, 0x00, 0x00, 0x00,
+			0x0E, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x7f
+		};
+		assertFalse(QuestTrackerBlob.parse(hugeNullRun).isPresent());
+	}
+
+	@Test(timeout = 2000)
+	public void cyclicMemberReferenceDoesNotHang () throws IOException {
+		// Minimal valid NRBF stream whose Dictionary<..., QuestManager+QuestTracker>
+		// has KeyValuePairs = MEMBER_REFERENCE pointing to itself (id=2 -> id=2).
+		final ByteArrayOutputStream out = new ByteArrayOutputStream();
+		final String dictName = "System.Collections.Generic.Dictionary`2[[System.String],[QuestManager+QuestTracker]]";
+		final String memberName = "KeyValuePairs";
+		out.write(0x04); // SYSTEM_CLASS_WITH_MEMBERS_AND_TYPES
+		out.write(new byte[] {1, 0, 0, 0}); // objectId = 1
+		out.write(dictName.length());
+		out.write(dictName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		out.write(new byte[] {1, 0, 0, 0}); // memberCount = 1
+		out.write(memberName.length());
+		out.write(memberName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		out.write(2); // BT_OBJECT
+		out.write(0x09); // MEMBER_REFERENCE
+		out.write(new byte[] {2, 0, 0, 0}); // ref id = 2
+		// Object id = 2 is an ARRAY_SINGLE_OBJECT of length 1 containing MEMBER_REFERENCE to 2
+		out.write(0x10);
+		out.write(new byte[] {2, 0, 0, 0}); // objectId = 2
+		out.write(new byte[] {1, 0, 0, 0}); // length = 1
+		out.write(0x09); // MEMBER_REFERENCE
+		out.write(new byte[] {2, 0, 0, 0}); // ref id = 2 (self-cycle on item!)
+		out.write(0x0B); // MESSAGE_END
+
+		final Optional<QuestTrackerBlob> parsed = QuestTrackerBlob.parse(out.toByteArray());
+		assertTrue(parsed.isPresent());
+		assertTrue(parsed.get().quests().isEmpty());
+		assertFalse(parsed.get().tracker(EDER_QUEST).isPresent());
+	}
 }

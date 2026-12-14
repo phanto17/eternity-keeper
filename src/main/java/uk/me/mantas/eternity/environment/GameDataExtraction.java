@@ -206,6 +206,7 @@ public class GameDataExtraction {
 		}
 
 		final boolean succeeded;
+		final String errorMessage;
 		synchronized (this) {
 			process = null;
 			succeeded = exit == 0 && progress.error == null;
@@ -214,21 +215,29 @@ public class GameDataExtraction {
 					"The game-data reader stopped unexpectedly (exit code %d). Its last words: %s"
 					, exit, String.join(" / ", progress.lastWords));
 			}
-
-			progress.running = false;
-			progress.finished = succeeded;
+			errorMessage = progress.error;
 		}
 
-		if (succeeded) {
-			logger.info("Game data read into %s%n", out.getAbsolutePath());
-			onFinished.run();
-		} else {
-			logger.error("Reading game data failed: %s%n", progress.error);
+		// Reload catalogs or remove partial ".new" output BEFORE clearing
+		// progress.running, so a poller seeing finished=true never caches stale
+		// catalogs and an immediate retry never races with cleanup.
+		try {
+			if (succeeded) {
+				logger.info("Game data read into %s%n", out.getAbsolutePath());
+				onFinished.run();
+			} else {
+				logger.error("Reading game data failed: %s%n", errorMessage);
 
-			// The reader builds in "<out>.new" and clears it when it fails by
-			// itself. Stopped, it was killed where it stood, and the half-read
-			// folder stayed in the data folder until the next read.
-			FileUtils.deleteQuietly(new File(out.getPath() + ".new"));
+				// The reader builds in "<out>.new" and clears it when it fails by
+				// itself. Stopped, it was killed where it stood, and the half-read
+				// folder stayed in the data folder until the next read.
+				FileUtils.deleteQuietly(new File(out.getPath() + ".new"));
+			}
+		} finally {
+			synchronized (this) {
+				progress.running = false;
+				progress.finished = succeeded;
+			}
 		}
 	}
 

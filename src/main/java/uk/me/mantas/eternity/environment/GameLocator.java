@@ -136,14 +136,13 @@ public class GameLocator {
 
 			this.installation = installation;
 			this.source = source;
-			this.notes = Collections.unmodifiableList(notes);
+			this.notes = Collections.unmodifiableList(new ArrayList<>(notes));
 		}
 	}
 
 	private final Registry registry;
 	private final List<File> roots;
 	private final Map<String, String> variables;
-	private final List<String> notes = new ArrayList<>();
 
 	public GameLocator (
 		final Registry registry
@@ -203,33 +202,35 @@ public class GameLocator {
 	}
 
 	public Result locate () {
-		notes.clear();
+		final List<String> notes = new ArrayList<>();
 
 		final Optional<File> steam = fromSteam();
 		if (steam.isPresent()) {
-			return found(steam, "Steam");
+			return found(steam, "Steam", notes);
 		}
 
 		final Optional<File> gog = fromGOG();
 		if (gog.isPresent()) {
-			return found(gog, "GOG");
+			return found(gog, "GOG", notes);
 		}
 
 		final Optional<File> epic = fromEpic();
 		if (epic.isPresent()) {
-			return found(epic, "Epic");
+			return found(epic, "Epic", notes);
 		}
 
 		final Optional<File> known = fromKnownFolders();
 		if (known.isPresent()) {
-			return found(known, "known folder");
+			return found(known, "known folder", notes);
 		}
 
-		noteMicrosoftStore();
+		noteMicrosoftStore(notes);
 		return new Result(Optional.empty(), "", notes);
 	}
 
-	private Result found (final Optional<File> installation, final String source) {
+	private Result found (
+		final Optional<File> installation, final String source, final List<String> notes) {
+
 		logger.info("Found the game via %s at '%s'.%n"
 			, source, installation.get().getAbsolutePath());
 
@@ -430,7 +431,7 @@ public class GameLocator {
 	 * {@code gameflt} driver, which refuses reads even to an administrator.
 	 * Saying so is more use than an empty box and no explanation.
 	 */
-	private void noteMicrosoftStore () {
+	private void noteMicrosoftStore (final List<String> notes) {
 		for (final String key : registry.subKeys(APPX_PACKAGES)) {
 			if (!key.toLowerCase().contains("pillarsofeternity")) {
 				continue;

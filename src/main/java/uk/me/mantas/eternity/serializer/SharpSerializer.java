@@ -141,6 +141,7 @@ public class SharpSerializer {
 				final Property property = deserializer.deserialize();
 				position += counting.getByteCount();
 
+				propertyCache.clear();
 				return Optional.ofNullable(createObject(property));
 			}
 		} catch (final IOException e) {
@@ -213,6 +214,10 @@ public class SharpSerializer {
 	public Optional<Property> followReference (final ReferenceTargetProperty property) {
 		if (property.reference == null) {
 			return Optional.empty();
+		}
+
+		if (property.reference.target != null) {
+			return Optional.of(property.reference.target);
 		}
 
 		return Optional.ofNullable(propertyCache.get(property.reference.id));

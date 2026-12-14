@@ -163,22 +163,33 @@ public class ChangesSaver implements Runnable {
 
 		// The first Save starts from whatever the managers' Applies left,
 		// which is not necessarily the directory the list opened.
-		if (!savedYet) {
+		final boolean cloned = !savedYet;
+		if (cloned) {
 			saveDirectory = cloneExtractedSave(
 				working.forReading(new File(command.getAbsolutePath()), false).getAbsolutePath());
-			working.written(saveDirectory);
 		}
 
-		final List<Property> written = updateMobileObjects(saveDirectory, command);
+		try {
+			final List<Property> written = updateMobileObjects(saveDirectory, command);
 
-		// The load list files a save under its main character's name, read
-		// from the summary: after an import of another playthrough's Watcher,
-		// or a rename, the summary still had the old one.
-		final Map<String, String> summary = summaryFields(command);
-		mainCharacterName(written).ifPresent(name -> summary.put("PlayerName", name));
-		SaveGameInfo.updateSaveInfo(saveDirectory, command.getSaveName(), summary);
-		redrawPartyThumbnails(saveDirectory, written);
-		packageSaveGame(saveDirectory);
+			// The load list files a save under its main character's name, read
+			// from the summary: after an import of another playthrough's Watcher,
+			// or a rename, the summary still had the old one.
+			final Map<String, String> summary = summaryFields(command);
+			mainCharacterName(written).ifPresent(name -> summary.put("PlayerName", name));
+			SaveGameInfo.updateSaveInfo(saveDirectory, command.getSaveName(), summary);
+			redrawPartyThumbnails(saveDirectory, written);
+			packageSaveGame(saveDirectory);
+		} catch (final IOException | DeserializationException | RuntimeException e) {
+			if (cloned) {
+				FileUtils.deleteQuietly(saveDirectory);
+			}
+			throw e;
+		}
+
+		if (cloned) {
+			working.written(saveDirectory);
+		}
 
 		// Undo reaches back to here: what this wrote is in the files an
 		// Apply's undo would put back, and would go with them.
@@ -331,9 +342,9 @@ public class ChangesSaver implements Runnable {
 
 		final File mobileObjectsFile = new File(saveDirectory, "MobileObjects.save");
 		if (!mobileObjectsFile.exists()) {
-			logger.warn("MobileObjects.save not found in %s, skipping mobile objects update.%n",
-				saveDirectory.getAbsolutePath());
-			return Collections.emptyList();
+			logger.error("MobileObjects.save not found in %s.%n", saveDirectory.getAbsolutePath());
+			throw new java.io.FileNotFoundException(
+				"MobileObjects.save not found in " + saveDirectory.getAbsolutePath());
 		}
 
 		logger.info("Updating mobile objects in: %s%n", mobileObjectsFile.getAbsolutePath());
@@ -625,11 +636,16 @@ public class ChangesSaver implements Runnable {
 		}
 
 		final String sessionID = oldSaveName.split(" ")[0].replace("-", "");
-		final String sceneTitle = oldSaveName.substring(oldSaveName.lastIndexOf(" ") + 1);
+		final String sceneTitle = sceneTitleOf(oldSaveName);
 		final int gameID = getAvailableGameID(
 			Environment.getInstance().directory().working(), sessionID);
 
 		return String.format("%s %d %s", sessionID, gameID, sceneTitle);
+	}
+
+	private static String sceneTitleOf (final String saveName) {
+		final String[] parts = saveName.split(" ", 3);
+		return parts.length >= 3 ? parts[2] : saveName.substring(saveName.lastIndexOf(" ") + 1);
 	}
 
 	static File createNewSaveDirectory (final String oldSaveAbsolutePath) throws IOException {
@@ -649,7 +665,7 @@ public class ChangesSaver implements Runnable {
 		, final String sessionID
 		, final int gameID) throws IOException {
 
-		final String sceneTitle = oldSaveName.substring(oldSaveName.lastIndexOf(" ") + 1);
+		final String sceneTitle = sceneTitleOf(oldSaveName);
 		final File newSaveDirectory = new File(
 			workingDirectory, String.format("%s %d %s", sessionID, gameID, sceneTitle));
 

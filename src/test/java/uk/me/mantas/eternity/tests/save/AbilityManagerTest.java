@@ -366,4 +366,21 @@ public class AbilityManagerTest extends TestHarness {
 		// on load, so the editor has to add it too.
 		assertEquals(2, variable(elwyn.get(), "CharacterStats", "AthleticsBonus"));
 	}
+
+	@Test
+	public void addingTalentPastCapacityRaisesCapacity () throws Exception {
+		final File saveDir = setupSave();
+		assertTrue(new AbilityManager(saveDir).apply(Collections.singletonList(
+			Change.addTalent(ELWYN, "TLN_Field_Triage", Collections.emptyList(), Collections.emptyMap()))));
+
+		final DeserializedPackets after = deserialize(saveDir);
+		final uk.me.mantas.eternity.serializer.properties.CollectionProperty list =
+			(uk.me.mantas.eternity.serializer.properties.CollectionProperty)
+				uk.me.mantas.eternity.save.model.SaveModel.of(after)
+					.object(ELWYN).get().component("CharacterStats").get()
+					.variable("m_serializedTalents").get();
+		final int capacity = (Integer) list.<uk.me.mantas.eternity.serializer.properties.SimpleProperty>findProperty("Capacity").get().value;
+		assertTrue("Capacity " + capacity + " must be >= items " + list.items.size(),
+			capacity >= list.items.size());
+	}
 }

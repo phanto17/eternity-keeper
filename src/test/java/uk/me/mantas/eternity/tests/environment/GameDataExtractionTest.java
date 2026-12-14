@@ -64,6 +64,10 @@ public class GameDataExtractionTest extends TestHarness {
 	}
 
 	private GameDataExtraction fake (final String mode) throws Exception {
+		return fake(mode, finished::incrementAndGet);
+	}
+
+	private GameDataExtraction fake (final String mode, final Runnable onFinished) throws Exception {
 		// The fake's own classes folder rather than java.class.path: surefire
 		// runs the tests from a jar whose manifest holds the real class path.
 		final String classes = new File(
@@ -75,7 +79,7 @@ public class GameDataExtractionTest extends TestHarness {
 			, "-cp", classes, FakeExtractor.class.getName(), mode);
 
 		extraction = new GameDataExtraction(
-			() -> Optional.of(command), out, finished::incrementAndGet);
+			() -> Optional.of(command), out, onFinished);
 		return extraction;
 	}
 
@@ -195,5 +199,31 @@ public class GameDataExtractionTest extends TestHarness {
 	@Test
 	public void noDataYetIsNoData () throws Exception {
 		assertFalse(fake("succeed").status().has("data"));
+	}
+
+	@Test
+	public void onFinishedRunsBeforeStatusReportsDone () throws Exception {
+		final java.util.concurrent.CountDownLatch inCallback = new java.util.concurrent.CountDownLatch(1);
+		final java.util.concurrent.CountDownLatch allowFinish = new java.util.concurrent.CountDownLatch(1);
+		final java.util.concurrent.atomic.AtomicBoolean runningDuringCallback =
+			new java.util.concurrent.atomic.AtomicBoolean(false);
+
+		final GameDataExtraction ext = fake("succeed", () -> {
+			runningDuringCallback.set(extraction.status().getBoolean("running"));
+			inCallback.countDown();
+			try {
+				allowFinish.await(5, java.util.concurrent.TimeUnit.SECONDS);
+			} catch (final InterruptedException ignored) {
+			}
+		});
+		extraction = ext;
+		assertTrue(ext.start(game));
+		assertTrue("onFinished should run", inCallback.await(15, java.util.concurrent.TimeUnit.SECONDS));
+		assertTrue("status must still report running=true until onFinished completes",
+			runningDuringCallback.get());
+		allowFinish.countDown();
+		ext.await(15000);
+		assertFalse(ext.status().getBoolean("running"));
+		assertTrue(ext.status().getBoolean("finished"));
 	}
 }

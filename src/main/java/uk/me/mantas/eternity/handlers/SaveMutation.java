@@ -153,7 +153,7 @@ final class SaveMutation {
 	private void takeBack (final EditHistory history, final File save, final long step) {
 		if (step > 0) {
 			try {
-				history.undo(save, step);
+				history.rollback(save, step);
 			} catch (final IOException undoing) {
 				logger.error("The edit could not be taken back either: %s%n", undoing.getMessage());
 			}

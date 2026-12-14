@@ -111,6 +111,7 @@ public class GameText {
 		AbilityCatalog.reset();
 		StrongholdCatalog.reset();
 		IdentityCatalog.reset();
+		PortraitCatalog.reset();
 	}
 
 	/** Testing seam — pretends the game is not installed. */

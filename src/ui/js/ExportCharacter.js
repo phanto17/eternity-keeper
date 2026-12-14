@@ -27,12 +27,14 @@ var ExportCharacter = function () {
 	var populateSelector = characters => {
 		var selector = self.html.exportCharacterDialog.find('.multi-selector');
 		selector.empty();
-		selector.append(characters.map(character =>
-			$('<li>')
-				.data('guid', character.GUID)
-				.text(character.name)
-				.append(' <i class="fa fa-spinner fa-pulse"></i>')
-				.click(self.exportCharacter.bind(self, character.GUID))));
+		selector.append((characters || [])
+			.filter(character => !character.resurrectable)
+			.map(character =>
+				$('<li>')
+					.data('guid', character.GUID)
+					.text(character.name)
+					.append(' <i class="fa fa-spinner fa-pulse"></i>')
+					.click(self.exportCharacter.bind(self, character.GUID))));
 	};
 
 	self.state = $.extend({}, defaultState);

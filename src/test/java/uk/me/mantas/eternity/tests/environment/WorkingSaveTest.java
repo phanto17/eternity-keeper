@@ -172,4 +172,18 @@ public class WorkingSaveTest extends TestHarness {
 		assertEquals(missing, working.forEditing(missing, false));
 		assertFalse(missing.exists());
 	}
+
+	@Test
+	public void nonCanonicalPathToSameOpenedSaveReusesExistingPrivateCopy () throws Exception {
+		final File opened = unpacked("original");
+		final WorkingSave working = new WorkingSave();
+
+		final File editing = working.forEditing(opened, false);
+		write(new File(editing, "MobileObjects.save"), "edited");
+
+		final File nonCanonical = new File(opened, "../" + opened.getName());
+		assertEquals(editing, working.forReading(nonCanonical, false));
+		assertEquals(editing, working.forEditing(nonCanonical, false));
+		assertEquals("edited", read(working.forReading(nonCanonical, false)));
+	}
 }

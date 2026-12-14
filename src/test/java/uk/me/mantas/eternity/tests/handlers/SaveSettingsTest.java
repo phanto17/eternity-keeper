@@ -56,4 +56,54 @@ public class SaveSettingsTest extends TestHarness {
 		assertEquals("b", settings.getString("a"));
 		assertEquals("d", settings.getString("c"));
 	}
+
+	@Test
+	public void invalidJsonCallsFailureInsteadOfSuccess () {
+		final SaveSettings cls = new SaveSettings();
+		final CefBrowser mockBrowser = mock(CefBrowser.class);
+		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
+
+		cls.onQuery(mockBrowser, 0, "{not valid json", false, mockCallback);
+
+		org.mockito.Mockito.verify(mockCallback).failure(
+			org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyString());
+		org.mockito.Mockito.verify(mockCallback, org.mockito.Mockito.never())
+			.success(org.mockito.ArgumentMatchers.anyString());
+	}
+
+	@Test
+	public void changingGameLocationResetsPortraitCatalog () throws Exception {
+		final File dir = EKUtils.createTempDir(PREFIX).get();
+		Environment.getInstance().directory().settingsFile(new File(dir, "settings.json"));
+		Settings.initialise();
+		uk.me.mantas.eternity.save.PortraitCatalog.useNoCatalog();
+		final uk.me.mantas.eternity.save.PortraitCatalog before =
+			uk.me.mantas.eternity.save.PortraitCatalog.getInstance();
+
+		final CefQueryCallback callback = mock(CefQueryCallback.class);
+		new SaveSettings().onQuery(mock(CefBrowser.class), 0,
+			new JSONObject().put("gameLocation", dir.getAbsolutePath()).toString(), false, callback);
+
+		org.junit.Assert.assertNotSame(
+			"PortraitCatalog must be invalidated when gameLocation changes",
+			before, uk.me.mantas.eternity.save.PortraitCatalog.getInstance());
+	}
+
+	@Test
+	public void changingItemDataLocationResetsItemCatalog () throws Exception {
+		final File dir = EKUtils.createTempDir(PREFIX).get();
+		Environment.getInstance().directory().settingsFile(new File(dir, "settings.json"));
+		Settings.initialise();
+		uk.me.mantas.eternity.save.ItemCatalog.useNoCatalog();
+		final uk.me.mantas.eternity.save.ItemCatalog before =
+			uk.me.mantas.eternity.save.ItemCatalog.getInstance();
+
+		final CefQueryCallback callback = mock(CefQueryCallback.class);
+		new SaveSettings().onQuery(mock(CefBrowser.class), 0,
+			new JSONObject().put("itemDataLocation", dir.getAbsolutePath()).toString(), false, callback);
+
+		org.junit.Assert.assertNotSame(
+			"ItemCatalog must be invalidated when itemDataLocation changes",
+			before, uk.me.mantas.eternity.save.ItemCatalog.getInstance());
+	}
 }

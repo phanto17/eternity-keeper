@@ -23,13 +23,17 @@ import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.game.CharacterStats;
 import uk.me.mantas.eternity.game.DifficultyScaling;
+import uk.me.mantas.eternity.game.EternityDateTime;
+import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.game.PrerequisiteData;
 import uk.me.mantas.eternity.game.PrerequisiteType;
 import uk.me.mantas.eternity.game.StatusEffect;
 import uk.me.mantas.eternity.game.StatusEffectParams;
 import uk.me.mantas.eternity.serializer.*;
+import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
+import uk.me.mantas.eternity.serializer.properties.Reference;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import uk.me.mantas.eternity.tests.TestHarness;
 
@@ -251,6 +255,113 @@ public class SerializerTest extends TestHarness {
 		final File output = Files.createTempFile(PREFIX, null).toFile();
 		EKUtils.reserializeFile(file, output, SerializerFormat.PRESERVE);
 		assertFileContentsEquals(file, output);
+	}
+
+	@Test
+	public void followReferenceResolvesEarlierPacketAfterLaterPacketReusesReferenceId () throws Exception {
+		final File file = Files.createTempFile(PREFIX, null).toFile();
+		final SharpSerializer writer = new SharpSerializer(file.getAbsolutePath());
+
+		writer.serialize(packetWithReferencedDateTime(100));
+		writer.serialize(packetWithReferencedDateTime(200));
+
+		final SharpSerializer reader = new SharpSerializer(file.getAbsolutePath());
+		final uk.me.mantas.eternity.serializer.properties.DictionaryProperty first =
+			(uk.me.mantas.eternity.serializer.properties.DictionaryProperty) reader.deserialize().get();
+		final uk.me.mantas.eternity.serializer.properties.DictionaryProperty second =
+			(uk.me.mantas.eternity.serializer.properties.DictionaryProperty) reader.deserialize().get();
+
+		final ComplexProperty firstRef = (ComplexProperty) first.findEntry("Second").get();
+		final ComplexProperty secondRef = (ComplexProperty) second.findEntry("Second").get();
+
+		final Optional<Property> resolvedFirst = reader.followReference(firstRef);
+		final Optional<Property> resolvedSecond = reader.followReference(secondRef);
+
+		assertTrue(resolvedFirst.isPresent());
+		assertTrue(resolvedSecond.isPresent());
+		assertEquals(100, ((ComplexProperty) resolvedFirst.get()).<SimpleProperty>findProperty("TotalSeconds").get().value);
+		assertEquals(200, ((ComplexProperty) resolvedSecond.get()).<SimpleProperty>findProperty("TotalSeconds").get().value);
+	}
+
+	private static uk.me.mantas.eternity.serializer.properties.DictionaryProperty packetWithReferencedDateTime (final int seconds) {
+		final uk.me.mantas.eternity.serializer.properties.DictionaryProperty dict =
+			new uk.me.mantas.eternity.serializer.properties.DictionaryProperty(
+				"Root", new TypePair(java.util.Hashtable.class, "System.Collections.Hashtable"));
+		dict.keyType = new TypePair(Object.class, "System.Object");
+		dict.valueType = new TypePair(Object.class, "System.Object");
+
+		final ComplexProperty target = new ComplexProperty(
+			null, new TypePair(EternityDateTime.class, "EternityDateTime, Assembly-CSharp"));
+		target.reference = new Reference(1);
+		target.reference.count = 2;
+
+		final SimpleProperty total = new SimpleProperty(
+			"TotalSeconds", new TypePair(int.class, "System.Int32"));
+		total.value = seconds;
+		total.obj = seconds;
+		target.properties.add(total);
+
+		final ComplexProperty alias = new ComplexProperty(
+			null, new TypePair(EternityDateTime.class, "EternityDateTime, Assembly-CSharp"));
+		alias.reference = new Reference(1);
+
+		final SimpleProperty k1 = new SimpleProperty(null, new TypePair(String.class, "System.String"));
+		k1.value = "First";
+		k1.obj = "First";
+		final SimpleProperty k2 = new SimpleProperty(null, new TypePair(String.class, "System.String"));
+		k2.value = "Second";
+		k2.obj = "Second";
+
+		dict.items.add(new java.util.AbstractMap.SimpleEntry<>(k1, target));
+		dict.items.add(new java.util.AbstractMap.SimpleEntry<>(k2, alias));
+		return dict;
+	}
+
+	@Test
+	public void collectionWithIdRoundTrips () throws Exception {
+		final File file = Files.createTempFile(PREFIX, null).toFile();
+		final uk.me.mantas.eternity.serializer.properties.DictionaryProperty dict =
+			new uk.me.mantas.eternity.serializer.properties.DictionaryProperty(
+				"Root", new TypePair(java.util.Hashtable.class, "System.Collections.Hashtable"));
+		dict.keyType = new TypePair(Object.class, "System.Object");
+		dict.valueType = new TypePair(Object.class, "System.Object");
+
+		final CollectionProperty list = new CollectionProperty(
+			null, new TypePair(CSharpCollection.class, "System.Collections.Generic.List`1[[System.String]]"));
+		list.elementType = new TypePair(String.class, "System.String");
+		list.reference = new Reference(1);
+		list.reference.count = 2;
+		final SimpleProperty entry = new SimpleProperty(null, new TypePair(String.class, "System.String"));
+		entry.value = "hello";
+		entry.obj = "hello";
+		list.items.add(entry);
+
+		final CollectionProperty alias = new CollectionProperty(
+			null, new TypePair(CSharpCollection.class, "System.Collections.Generic.List`1[[System.String]]"));
+		alias.reference = new Reference(1);
+
+		final SimpleProperty k1 = new SimpleProperty(null, new TypePair(String.class, "System.String"));
+		k1.value = "First";
+		k1.obj = "First";
+		final SimpleProperty k2 = new SimpleProperty(null, new TypePair(String.class, "System.String"));
+		k2.value = "Second";
+		k2.obj = "Second";
+		dict.items.add(new java.util.AbstractMap.SimpleEntry<>(k1, list));
+		dict.items.add(new java.util.AbstractMap.SimpleEntry<>(k2, alias));
+
+		new SharpSerializer(file.getAbsolutePath()).serialize(dict);
+
+		final SharpSerializer reader = new SharpSerializer(file.getAbsolutePath());
+		final Optional<Property> read = reader.deserialize();
+		assertTrue("CollectionWithID must deserialize cleanly", read.isPresent());
+		final uk.me.mantas.eternity.serializer.properties.DictionaryProperty back =
+			(uk.me.mantas.eternity.serializer.properties.DictionaryProperty) read.get();
+		final CollectionProperty readList = (CollectionProperty) back.findEntry("First").get();
+		final CollectionProperty readAlias = (CollectionProperty) back.findEntry("Second").get();
+		assertEquals(1, readList.items.size());
+		assertEquals("hello", ((SimpleProperty) readList.items.get(0)).value);
+		assertTrue(reader.followReference(readAlias).isPresent());
+		assertSame(readList, reader.followReference(readAlias).get());
 	}
 
 	public static void assertFileContentsEquals(File expectedFile, File actualFile) throws IOException {

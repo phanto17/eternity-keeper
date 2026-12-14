@@ -66,10 +66,9 @@ final class Mint {
 			}
 
 			if (!(field instanceof SimpleProperty)) {
-				// Location and Rotation ride along unchanged: an item in a pack
-				// is never placed, and an ability is moved onto its owner the
-				// moment the game restores it.
-				packet.properties.add(field);
+				// Deep-copy header structs like Location and Rotation so
+				// moving a minted object never moves the template it came from.
+				packet.properties.add(copyField(field));
 				continue;
 			}
 
@@ -155,5 +154,26 @@ final class Mint {
 		}
 
 		return components;
+	}
+
+	private static Property copyField (final Property field) {
+		if (field instanceof SimpleProperty) {
+			final SimpleProperty copy = new SimpleProperty(field.name, field.type);
+			copy.value = ((SimpleProperty) field).value;
+			copy.obj = field.obj;
+			return copy;
+		}
+
+		if (field instanceof ComplexProperty) {
+			final ComplexProperty source = (ComplexProperty) field;
+			final ComplexProperty copy = new ComplexProperty(source.name, source.type);
+			copy.obj = source.obj;
+			for (final Property child : source.properties) {
+				copy.properties.add(copyField(child));
+			}
+			return copy;
+		}
+
+		return field;
 	}
 }

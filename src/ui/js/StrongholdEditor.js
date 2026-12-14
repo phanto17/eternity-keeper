@@ -583,8 +583,7 @@ var StrongholdEditor = function () {
 	};
 
 	var renderHead = () => {
-		var current = stronghold();
-		var turn = current.m_currentturn || 0;
+		var turn = numberAfter('m_currentTurn');
 		var turns = numberAfter('AvailableTurns');
 
 		self.html.shTurn.text('Turn ' + turn + ' · '
@@ -629,10 +628,6 @@ var StrongholdEditor = function () {
 		renderPrisoners();
 		renderResidents();
 		renderStatus();
-
-		if (dirty()) {
-			markDirty();
-		}
 	};
 
 	// ---- applying -----------------------------------------------------------

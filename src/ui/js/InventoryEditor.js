@@ -588,7 +588,7 @@ var InventoryEditor = function () {
 		}
 
 		if (item.classes && item.classes.length > 0
-			&& item.classes.indexOf(character.characterClass) < 0) {
+			&& item.classes.indexOf(liveCharacterClass(characterGuid)) < 0) {
 
 			return item.displayName + ' can only be used by: ' + item.classes.join(', ') + '.';
 		}
@@ -604,6 +604,18 @@ var InventoryEditor = function () {
 
 	var characterInfo = guid =>
 		(inventory().characters || []).filter(c => c.guid === guid)[0] || null;
+
+	// Live class from CharacterStats rather than the opener's snapshot, so an
+	// unsaved Identity class change takes effect immediately.
+	var liveCharacterClass = guid => {
+		var stats = (saveData().characters || []).filter(c => c.GUID === guid)[0];
+		if (stats && stats.stats && stats.stats.CharacterClass && stats.stats.CharacterClass.value) {
+			return stats.stats.CharacterClass.value;
+		}
+
+		var character = characterInfo(guid);
+		return character ? character.characterClass : '';
+	};
 
 	/**
 	 * Party order, matching the list down the left of the editor: the main
@@ -688,7 +700,7 @@ var InventoryEditor = function () {
 		}
 
 		if (item.classes && item.classes.length > 0
-			&& item.classes.indexOf(character.characterClass) < 0) {
+			&& item.classes.indexOf(liveCharacterClass(characterGuid)) < 0) {
 
 			return item.displayName + ' can only be used by: ' + item.classes.join(', ') + '.';
 		}
@@ -1712,7 +1724,7 @@ var InventoryEditor = function () {
 				var destComponent = packComponentOf(owner);
 				var destSlot = -1;
 
-				if (now && now.equipmentSlot === undefined) {
+				if (now && now.equipmentSlot === undefined && now.weaponSlot === undefined) {
 					var where = parseKey(now.key);
 					destCharacter = where.character;
 					destComponent = where.component;
@@ -1834,6 +1846,20 @@ var InventoryEditor = function () {
 					return;
 				}
 
+				if (item.isNew) {
+					moves.push({
+						character: holder
+						, component: packComponentOf(holder)
+						, itemGuid: item.guid
+						, stackSize: 1
+						, destCharacter: holder
+						, destComponent: packComponentOf(holder)
+						, destSlot: -1
+						, newItemPrefab: prefabNameOf(item)
+						, newItemPath: item.baseItem
+					});
+				}
+
 				var was = original[item.guid];
 				equips.push({
 					character: was && was.component !== EQUIPMENT ? was.character : holder
@@ -1861,6 +1887,20 @@ var InventoryEditor = function () {
 				stillPresent[item.guid] = true;
 				if (originalEquipment[wearer][index] === item.guid) {
 					return;
+				}
+
+				if (item.isNew) {
+					moves.push({
+						character: wearer
+						, component: packComponentOf(wearer)
+						, itemGuid: item.guid
+						, stackSize: 1
+						, destCharacter: wearer
+						, destComponent: packComponentOf(wearer)
+						, destSlot: -1
+						, newItemPrefab: prefabNameOf(item)
+						, newItemPath: item.baseItem
+					});
 				}
 
 				var was = original[item.guid];
@@ -2036,6 +2076,12 @@ var InventoryEditor = function () {
 	};
 
 	self.readLoadout = () => {
+		var refused = Eternity.EditHistory && Eternity.EditHistory.refused();
+		if (refused) {
+			redraw(refused);
+			return;
+		}
+
 		window.readLoadout({
 			request: loadoutRequest()
 			, onSuccess: response => self.showLoadout(JSON.parse(response))
@@ -2097,6 +2143,12 @@ var InventoryEditor = function () {
 	};
 
 	self.putLoadout = () => {
+		var refused = Eternity.EditHistory && Eternity.EditHistory.refused();
+		if (refused) {
+			self.html.loadoutStatus.text(refused).addClass('ld-failed').show();
+			return;
+		}
+
 		var target = self.state.character;
 		var name = characterName(target);
 		if (!loadoutFile || !target) {

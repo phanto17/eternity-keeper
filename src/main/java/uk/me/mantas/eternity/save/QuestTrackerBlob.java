@@ -90,6 +90,8 @@ public class QuestTrackerBlob {
 	private static final int BT_STRING_ARRAY = 6;
 	private static final int BT_PRIMITIVE_ARRAY = 7;
 
+	private static final int MAX_ARRAY_LENGTH = 1 << 20;
+
 	private final byte[] data;
 	private int pos = 0;
 
@@ -133,10 +135,14 @@ public class QuestTrackerBlob {
 	}
 
 	public static Optional<QuestTrackerBlob> parse (final byte[] data) {
+		if (data == null || data.length == 0) {
+			return Optional.empty();
+		}
+
 		final QuestTrackerBlob blob = new QuestTrackerBlob(data);
 		try {
 			blob.parseStream();
-		} catch (final Exception e) {
+		} catch (final Exception | StackOverflowError e) {
 			logger.error("Unparseable QuestTrackers blob: %s%n", e.getMessage());
 			return Optional.empty();
 		}
@@ -299,8 +305,17 @@ public class QuestTrackerBlob {
 	}
 
 	private Object resolve (Object value) {
+		java.util.Set<Integer> seen = null;
 		while (value instanceof Ref) {
-			value = objects.get(((Ref) value).id);
+			final int id = ((Ref) value).id;
+			if (seen != null && !seen.add(id)) {
+				return null;
+			}
+			if (seen == null) {
+				seen = new java.util.HashSet<>();
+				seen.add(id);
+			}
+			value = objects.get(id);
 		}
 
 		return value;
@@ -344,6 +359,10 @@ public class QuestTrackerBlob {
 				final ClassDef classDef = new ClassDef();
 				classDef.name = string7Bit();
 				final int memberCount = i32();
+				if (memberCount < 0 || memberCount > (data.length - pos) / 2) {
+					throw new IllegalStateException("invalid member count " + memberCount);
+				}
+
 				classDef.members = new String[memberCount];
 				for (int i = 0; i < memberCount; i++) {
 					classDef.members[i] = string7Bit();
@@ -395,6 +414,10 @@ public class QuestTrackerBlob {
 			case ARRAY_SINGLE_PRIMITIVE: {
 				final int objectId = i32();
 				final int length = i32();
+				if (length < 0 || length > data.length - pos) {
+					throw new IllegalStateException("invalid primitive array length " + length);
+				}
+
 				final PrimArrayNode array = new PrimArrayNode();
 				array.elemType = u8();
 				array.length = length;
@@ -410,6 +433,10 @@ public class QuestTrackerBlob {
 			case ARRAY_SINGLE_OBJECT: {
 				final int objectId = i32();
 				final int length = i32();
+				if (length < 0 || length > MAX_ARRAY_LENGTH) {
+					throw new IllegalStateException("invalid object array length " + length);
+				}
+
 				final List<Object> items = readArrayItems(length);
 				objects.put(objectId, items);
 				return items;
@@ -419,9 +446,20 @@ public class QuestTrackerBlob {
 				final int objectId = i32();
 				final int arrayType = u8();
 				final int rank = i32();
+				if (rank < 0 || rank > (data.length - pos) / 4) {
+					throw new IllegalStateException("invalid array rank " + rank);
+				}
+
 				long total = 1;
 				for (int i = 0; i < rank; i++) {
-					total *= i32();
+					final int dim = i32();
+					if (dim < 0) {
+						throw new IllegalStateException("negative array dimension " + dim);
+					}
+					total *= dim;
+					if (total > MAX_ARRAY_LENGTH) {
+						throw new IllegalStateException("array length exceeds bound: " + total);
+					}
 				}
 
 				if (arrayType >= 3 && arrayType <= 5) {
@@ -434,6 +472,9 @@ public class QuestTrackerBlob {
 				final Object extraInfo = readTypeExtraInfo(binaryType);
 
 				if (binaryType == BT_PRIMITIVE) {
+					if (total > data.length - pos) {
+						throw new IllegalStateException("invalid primitive binary array length " + total);
+					}
 					final PrimArrayNode array = new PrimArrayNode();
 					array.elemType = (Integer) extraInfo;
 					array.length = (int) total;
@@ -458,11 +499,15 @@ public class QuestTrackerBlob {
 	}
 
 	private List<Object> readArrayItems (final int length) {
-		final List<Object> items = new ArrayList<>(length);
+		final List<Object> items = new ArrayList<>(Math.min(length, 1024));
 		while (items.size() < length) {
 			final Object value = readRecord();
 			if (value instanceof NullRun) {
-				for (int i = 0; i < ((NullRun) value).count; i++) {
+				final int count = ((NullRun) value).count;
+				if (count < 0 || count > length - items.size()) {
+					throw new IllegalStateException("invalid null run length " + count);
+				}
+				for (int i = 0; i < count; i++) {
 					items.add(null);
 				}
 			} else if (value instanceof EndOfStream) {
@@ -562,6 +607,9 @@ public class QuestTrackerBlob {
 		int shift = 0;
 		int b;
 		do {
+			if (shift >= 32) {
+				throw new IllegalStateException("invalid 7-bit string length");
+			}
 			b = u8();
 			length |= (b & 0x7f) << shift;
 			shift += 7;

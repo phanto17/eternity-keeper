@@ -84,7 +84,7 @@ public class UpdateStronghold extends SaveMutationHandler {
 			}
 		}
 
-		return new StrongholdManager(save).apply(changes)
-			? null : "Stronghold update failed. Details are in eternity.log; Settings shows where it is.";
+		new StrongholdManager(save).apply(changes);
+		return null;
 	}
 }

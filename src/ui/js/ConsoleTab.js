@@ -649,6 +649,12 @@ var ConsoleTab = function () {
 
 ConsoleTab.prototype.toggleAchievements = function () {
 	var self = this;
+	var refused = Eternity.EditHistory && Eternity.EditHistory.refused();
+	if (refused) {
+		Eternity.GenericError.render({msg: refused});
+		return;
+	}
+
 	var enable = !!(Eternity.SavedGame.state.saveData
 		&& Eternity.SavedGame.state.saveData.achievementsDisabled);
 	self.transition({working: true});

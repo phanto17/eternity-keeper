@@ -15,7 +15,7 @@ SUITES = sys.argv[1:] or ["smoke.py", "functional.py", "panels.py", "audit.py", 
                           "quick_and_weapons.py", "responsive.py", "vendors.py",
                           "party_care.py", "find.py", "compare.py", "loadout.py",
                           "undo.py", "sale.py", "damaged.py", "checklist.py", "language.py",
-                          "save_views.py"]
+                          "save_views.py", "ui_regressions.py"]
 
 
 def settings():

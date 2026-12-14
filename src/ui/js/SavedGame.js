@@ -960,6 +960,7 @@ var SavedGame = function () {
 		container
 			.find('.stats')
 			.find('input')
+			.off('change keyup')
 			.change(self.update.bind(self))
 			.keyup(self.update.bind(self));
 
@@ -1267,13 +1268,16 @@ SavedGame.prototype.update = function (e) {
 	var value = isCol ? element.text() : element.val();
 	var key = isDropdown ? element.parent().data('fullkey') : element.data('fullkey');
 
-	if (key === null || key.length < 1) {
+	if (key === null || key === undefined || key.length < 1) {
 		return;
 	}
 
 	if (key.indexOf('.') < 0) {
 		var character =
-			self.state.saveData.characters.filter(c => c.GUID === self.state.activeCharacter)[0];
+			(self.state.saveData.characters || []).filter(c => c.GUID === self.state.activeCharacter)[0];
+		if (!character || !character.stats || !character.stats[key]) {
+			return;
+		}
 		character.stats[key].value = value;
 		self.refreshSheet();
 		if (key === 'OverrideName') {
@@ -1281,7 +1285,16 @@ SavedGame.prototype.update = function (e) {
 		}
 	} else {
 		var ex = key.split('.');
-		self.state.saveData.globals[ex[0]][ex[1]][ex[2]].value = value;
+		var objKey = ex[0];
+		var compKey = ex[1];
+		var varKey = ex.slice(2).join('.');
+		var globals = self.state.saveData.globals;
+		if (!globals || !globals[objKey] || !globals[objKey][compKey]
+			|| !globals[objKey][compKey][varKey]) {
+
+			return;
+		}
+		globals[objKey][compKey][varKey].value = value;
 	}
 
 	Eternity.Modifications.transition({modifications: true});

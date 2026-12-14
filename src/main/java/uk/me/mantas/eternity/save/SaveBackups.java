@@ -104,6 +104,9 @@ public class SaveBackups {
 		}
 	}
 
+	private static final java.util.concurrent.ConcurrentHashMap<File, SaveBackups> BY_ROOT =
+		new java.util.concurrent.ConcurrentHashMap<>();
+
 	private final File root;
 	private final int keep;
 	private final LongSupplier clock;
@@ -114,10 +117,19 @@ public class SaveBackups {
 		this.clock = clock;
 	}
 
-	/** The editor's own, in its data folder. */
+	/** The editor's own, in its data folder (shared per root so locks coordinate). */
 	public static SaveBackups forThisProcess () {
-		return new SaveBackups(
-			AppPaths.forThisProcess().backups(), KEEP, System::currentTimeMillis);
+		final File raw = AppPaths.forThisProcess().backups();
+		File key;
+		try {
+			key = raw.getCanonicalFile();
+		} catch (final IOException e) {
+			key = raw.getAbsoluteFile();
+		}
+
+		final File resolved = key;
+		return BY_ROOT.computeIfAbsent(resolved,
+			dir -> new SaveBackups(dir, KEEP, System::currentTimeMillis));
 	}
 
 	public File folder () {
@@ -138,16 +150,21 @@ public class SaveBackups {
 		final long time = clock.getAsLong();
 		final File folder = freshFolder(time);
 		final File copy = new File(folder, save.getName());
-		FileUtils.copyFile(save, copy);
+		try {
+			FileUtils.copyFile(save, copy);
 
-		final Match info = saveInfo(copy);
-		final JSONObject record = new JSONObject();
-		record.put("original", save.getCanonicalPath());
-		record.put("reason", reason.name());
-		record.put("time", time);
-		record.put("userSaveName", info == null ? "" : info.find("Simple[name='UserSaveName']").attr("value"));
-		record.put("sceneTitle", info == null ? "" : info.find("Simple[name='SceneTitle']").attr("value"));
-		FileUtils.writeStringToFile(new File(folder, RECORD), record.toString(), StandardCharsets.UTF_8);
+			final Match info = saveInfo(copy);
+			final JSONObject record = new JSONObject();
+			record.put("original", save.getCanonicalPath());
+			record.put("reason", reason.name());
+			record.put("time", time);
+			record.put("userSaveName", info == null ? "" : info.find("Simple[name='UserSaveName']").attr("value"));
+			record.put("sceneTitle", info == null ? "" : info.find("Simple[name='SceneTitle']").attr("value"));
+			FileUtils.writeStringToFile(new File(folder, RECORD), record.toString(), StandardCharsets.UTF_8);
+		} catch (final IOException | RuntimeException e) {
+			FileUtils.deleteQuietly(folder);
+			throw e;
+		}
 
 		logger.info("Backed up '%s' (%s) to %s%n", save.getAbsolutePath(), reason, folder.getAbsolutePath());
 		prune();

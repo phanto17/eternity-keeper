@@ -98,7 +98,7 @@ public class ChangesSaverTest extends TestHarness {
 			eq(-1)
 			, argThat((String error) ->
 				error.startsWith("{\"error\":\"IO Error: ")
-				&& error.contains("saveinfo.xml")));
+				&& error.contains("MobileObjects.save")));
 	}
 
 	@Test
@@ -901,6 +901,106 @@ public class ChangesSaverTest extends TestHarness {
 		assertEquals(SaveBackups.Reason.OVERWRITE, backups.get(0).reason);
 		assertEquals("FIRST SAVE", backups.get(0).userSaveName);
 		assertArrayEquals(new String[] {archive.getName()}, savesLocation.list());
+	}
+
+	@Test
+	public void multiWordSceneTitleIsPreservedWhenAllocatingSaveName () throws Exception {
+		final Environment mockEnvironment = mockEnvironment();
+		final File workingDirectory = EKUtils.createTempDir(PREFIX).get();
+		final File settingsFile = new File(workingDirectory, "settings.json");
+		FileUtils.writeStringToFile(settingsFile, "{}", StandardCharsets.UTF_8);
+		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
+		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
+		final Settings mockSettings = mockSettings();
+		mockSettings.json = new JSONObject();
+
+		final File opened = new File(workingDirectory, "abcd1234 0 Great Hall.savegame");
+		assertTrue(opened.mkdir());
+
+		assertEquals(
+			"abcd1234 1 Great Hall.savegame"
+			, ChangesSaver.previewSaveFileName(opened.getAbsolutePath()));
+	}
+
+	@Test
+	public void failedFirstSaveDoesNotRecordWrittenDirectoryOrLeaveAbandonedClone () throws Exception {
+		final Environment mockEnvironment = mockEnvironment();
+		final File workingDirectory = EKUtils.createTempDir(PREFIX).get();
+		final File settingsFile = new File(workingDirectory, "settings.json");
+		FileUtils.writeStringToFile(settingsFile, "{}", StandardCharsets.UTF_8);
+		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
+		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
+		when(mockEnvironment.factory().packetDeserializer())
+			.thenReturn(new PacketDeserializerFactory());
+		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
+
+		final Settings mockSettings = mockSettings();
+		mockSettings.json = new JSONObject().put("savesLocation", "");
+
+		final File opened = new File(
+			getClass().getResource("/ChangesSaverTest/id 0 Encampment.savegame").toURI());
+
+		final JSONObject request = new JSONObject()
+			.put("savedYet", false)
+			.put("saveName", "SHOULD FAIL")
+			.put("absolutePath", opened.getAbsolutePath())
+			.put("saveData", new JSONObject()
+				.put("characters", new org.json.JSONArray())
+				.put("currency", 10.0)
+				.put("globals", new JSONObject()
+					.put("Global", new JSONObject())
+					.put("InGameGlobal", new JSONObject())));
+
+		try {
+			new ChangesSaver(request).execute();
+			fail("expected IOException when savesLocation is empty");
+		} catch (final IOException expected) {
+		}
+
+		assertNull("working.written must stay null after a failed first Save",
+			mockEnvironment.state().workingSave().written());
+		assertEquals("abandoned clone directory must be removed on failed first Save",
+			1, workingDirectory.list().length); // only settings.json remains
+	}
+
+	@Test
+	public void missingMobileObjectsIsRefusedRatherThanZipped () throws Exception {
+		final Environment mockEnvironment = mockEnvironment();
+		final File workingDirectory = EKUtils.createTempDir(PREFIX).get();
+		final File settingsFile = new File(workingDirectory, "settings.json");
+		FileUtils.writeStringToFile(settingsFile, "{}", StandardCharsets.UTF_8);
+		final File savesLocation = EKUtils.createTempDir(PREFIX).get();
+		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
+		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
+		when(mockEnvironment.factory().packetDeserializer())
+			.thenReturn(new PacketDeserializerFactory());
+		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
+
+		final Settings mockSettings = mockSettings();
+		mockSettings.json = new JSONObject().put("savesLocation", savesLocation.getAbsolutePath());
+
+		final File partialSave = new File(EKUtils.createTempDir(PREFIX).get(), "id 0 Encampment.savegame");
+		assertTrue(partialSave.mkdir());
+		FileUtils.copyFileToDirectory(
+			new File(getClass().getResource("/ChangesSaverTest/id 0 Encampment.savegame/saveinfo.xml").toURI())
+			, partialSave);
+
+		final JSONObject request = new JSONObject()
+			.put("savedYet", false)
+			.put("saveName", "PARTIAL")
+			.put("absolutePath", partialSave.getAbsolutePath())
+			.put("saveData", new JSONObject()
+				.put("characters", new org.json.JSONArray())
+				.put("currency", 10.0));
+
+		try {
+			new ChangesSaver(request).execute();
+			fail("expected IOException when MobileObjects.save is missing");
+		} catch (final IOException expected) {
+			assertTrue(expected.getMessage().contains("MobileObjects.save"));
+		}
+
+		assertEquals(0, savesLocation.list().length);
 	}
 
 	private static void invokePackageSaveGame (final File saveDirectory) throws Exception {

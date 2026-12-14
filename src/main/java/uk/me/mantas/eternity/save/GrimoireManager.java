@@ -75,9 +75,15 @@ public class GrimoireManager {
 	public static final int MAX_SPELLS_PER_LEVEL = 4;
 
 	private final File saveDirectory;
+	private String problem = null;
 
 	public GrimoireManager (final File saveDirectory) {
 		this.saveDirectory = saveDirectory;
+	}
+
+	/** Why the last {@link #apply} failed, or empty if it succeeded or was a no-op. */
+	public Optional<String> problem () {
+		return Optional.ofNullable(problem);
 	}
 
 	/** One spell, resolved against the catalog before it gets here. */
@@ -164,6 +170,7 @@ public class GrimoireManager {
 
 	/** Replaces what each named grimoire holds. */
 	public boolean apply (final List<Change> changes) throws IOException {
+		problem = null;
 		if (changes == null || changes.isEmpty()) {
 			return false;
 		}
@@ -171,6 +178,7 @@ public class GrimoireManager {
 		final Optional<DeserializedPackets> deserialized = read();
 		if (!deserialized.isPresent()) {
 			logger.error("Unable to deserialize MobileObjects.save.%n");
+			problem = "MobileObjects.save could not be read. Nothing was changed.";
 			return false;
 		}
 
@@ -183,10 +191,18 @@ public class GrimoireManager {
 
 			if (!grimoire.isPresent()) {
 				logger.error("No grimoire with ObjectID '%s'.%n", change.grimoire);
+				problem = "No grimoire with ID '" + change.grimoire + "' was found in this save. Nothing was changed.";
 				return false;
 			}
 
-			changed |= rewrite(grimoire.get(), plan(change.spells));
+			final Optional<Property> entry = grimoire.get().variable(SPELL_NAMES);
+			if (!entry.isPresent() || !(entry.get() instanceof CollectionProperty)) {
+				logger.error("Grimoire has no %s list.%n", SPELL_NAMES);
+				problem = "This grimoire has no spell list to update. Nothing was changed.";
+				return false;
+			}
+
+			changed |= rewrite((CollectionProperty) entry.get(), plan(change.spells));
 		}
 
 		if (!changed) {
@@ -202,14 +218,7 @@ public class GrimoireManager {
 	 * entries are plain strings, so there is nothing to keep in sync — no
 	 * parallel UUID list, no standalone packet per spell.
 	 */
-	private boolean rewrite (final Component grimoire, final List<Spell> spells) {
-		final Optional<Property> entry = grimoire.variable(SPELL_NAMES);
-		if (!entry.isPresent() || !(entry.get() instanceof CollectionProperty)) {
-			logger.error("Grimoire has no %s list.%n", SPELL_NAMES);
-			return false;
-		}
-
-		final CollectionProperty names = (CollectionProperty) entry.get();
+	private boolean rewrite (final CollectionProperty names, final List<Spell> spells) {
 		final List<String> before = new ArrayList<>();
 		for (final Property item : names.items) {
 			before.add(String.valueOf(((SimpleProperty) item).value));
@@ -233,6 +242,7 @@ public class GrimoireManager {
 			item.obj = prefab;
 			names.items.add(item);
 		}
+		uk.me.mantas.eternity.save.model.GuidList.fitCapacity(names);
 
 		return true;
 	}

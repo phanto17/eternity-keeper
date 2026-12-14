@@ -200,12 +200,19 @@ var PortraitPicker = function () {
 			return;
 		}
 
-		// Both halves, always. The large one is the character sheet, the small
-		// one is the party bar, and moving only one leaves them disagreeing.
-		data.portraitPaths.m_textureLargePath.value = portrait.large;
-		data.portraitPaths.m_textureSmallPath.value = portrait.small;
+		// Apply both paths AND the fetched large image before arming
+		// Modifications/EditHistory so Undo records them together as one step.
+		var commit = image => {
+			data.portraitPaths.m_textureLargePath.value = portrait.large;
+			data.portraitPaths.m_textureSmallPath.value = portrait.small;
+			if (image) {
+				data.portrait = image;
+			}
 
-		Eternity.Modifications.transition({modifications: true});
+			Eternity.Modifications.transition({modifications: true});
+			Eternity.SavedGame.transition({});
+			self.close();
+		};
 
 		// The character view draws the large image, which is seven times the
 		// bytes of the thumbnail in the grid, so it is fetched only once a
@@ -214,16 +221,10 @@ var PortraitPicker = function () {
 			request: JSON.stringify({largePath: portrait.large})
 			, onSuccess: response => {
 				var result = JSON.parse(response);
-				if (result.image) {
-					data.portrait = result.image;
-				}
-
-				Eternity.SavedGame.transition({});
+				commit(result.image);
 			}
-			, onFailure: () => Eternity.SavedGame.transition({})
+			, onFailure: () => commit(null)
 		});
-
-		self.close();
 	};
 
 	self.open = guid => {
@@ -239,10 +240,15 @@ var PortraitPicker = function () {
 		self.html.portraitDialog.modal('hide');
 	};
 
+	var searchTimer = null;
+
 	self.init = () => {
 		self.html.portraitSearch.keyup(() => {
-			offset = 0;
-			fetch();
+			clearTimeout(searchTimer);
+			searchTimer = setTimeout(() => {
+				offset = 0;
+				fetch();
+			}, 150);
 		});
 
 		self.html.portraitMore.click(() => {

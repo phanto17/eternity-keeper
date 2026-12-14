@@ -244,6 +244,7 @@ public class Deserializer {
 				final ReferenceTargetProperty refTarget = (ReferenceTargetProperty) property;
 				refTarget.reference = new Reference(referenceID);
 				refTarget.reference.isProcessed = true;
+				refTarget.reference.target = refTarget;
 				propertyCache.put(referenceID, refTarget);
 			}
 		}
@@ -559,6 +560,7 @@ public class Deserializer {
 				return new DictionaryProperty(propertyName, propertyType);
 
 			case Elements.Collection:
+			case Elements.CollectionWithID:
 				return new CollectionProperty(propertyName, propertyType);
 
 			case Elements.Null:
@@ -588,6 +590,7 @@ public class Deserializer {
 		// noinspection ConstantConditions
 		property.makeFlatCopyFrom(cachedProperty);
 		property.reference = new Reference(referenceID);
+		property.reference.target = cachedProperty;
 
 		return property;
 	}

@@ -296,6 +296,8 @@ public class SaveMutationHandlerTest extends TestHarness {
 			, FileUtils.readFileToByteArray(new File(edited, "MobileObjects.save")));
 		assertTrue("and nothing is left to undo"
 			, Environment.getInstance().state().workingSave().history().undoable().isEmpty());
+		assertTrue("a broken edit taken back must not be offered to redo"
+			, Environment.getInstance().state().workingSave().history().redoable().isEmpty());
 	}
 
 	/**
@@ -365,6 +367,8 @@ public class SaveMutationHandlerTest extends TestHarness {
 			, FileUtils.readFileToByteArray(new File(edited, "MobileObjects.save")));
 		assertTrue("and nothing is left to undo"
 			, Environment.getInstance().state().workingSave().history().undoable().isEmpty());
+		assertTrue("a broken edit taken back must not be offered to redo"
+			, Environment.getInstance().state().workingSave().history().redoable().isEmpty());
 	}
 
 	@Test

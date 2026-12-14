@@ -30,6 +30,7 @@ var Modifications = function () {
 
 	self.state = $.extend({}, defaultState);
 	self.html = {};
+	self.proceedingFromPrompt = false;
 
 	var ensureBackupBadge = () => {
 		if (!self.html.saveNameDialog || self.html.saveBackupBadge) {
@@ -56,6 +57,19 @@ var Modifications = function () {
 		self.html.saveNameDialog.on('shown.bs.modal', () => {
 			self.html.newSaveName[0].select();
 			self.refreshSaveTarget();
+		});
+		self.html.saveChangesDialog.on('hidden.bs.modal', () => {
+			if (!self.proceedingFromPrompt) {
+				self.state.switching = false;
+				self.state.closing = false;
+			}
+			self.proceedingFromPrompt = false;
+		});
+		self.html.saveNameDialog.on('hidden.bs.modal', () => {
+			if (!self.state.saving) {
+				self.state.switching = false;
+				self.state.closing = false;
+			}
 		});
 		self.html.saveTargetBrowse.click(self.chooseSaveFolder.bind(self));
 		self.html.menuOpen.click(self.switchPrompt.bind(self));
@@ -190,10 +204,18 @@ Modifications.prototype.save = function () {
 	var failure = (errno, response) => {
 		self.html.saveNameDialog.modal('hide');
 		self.html.saveChangesDialog.modal('hide');
-		self.transition({saving: false});
-		Eternity.GenericError.render({msg: JSON.parse(response).error});
+		self.transition({saving: false, switching: false, closing: false});
+		var message = response || 'Could not save the file.';
+		try {
+			var parsed = JSON.parse(response);
+			if (parsed && parsed.error) {
+				message = parsed.error;
+			}
+		} catch (ignored) {}
+		Eternity.GenericError.render({msg: message});
 	};
 
+	self.proceedingFromPrompt = true;
 	self.html.saveChangesDialog.modal('hide');
 
 	if (self.state.saving) {
@@ -244,12 +266,16 @@ Modifications.prototype.closePrompt = function () {
 
 Modifications.prototype.discardChanges = function () {
 	var self = this;
+	var switching = self.state.switching;
+	var closing = self.state.closing;
+	self.state.switching = false;
+	self.state.closing = false;
 
-	if (self.state.switching) {
+	if (switching) {
 		Eternity.SaveSearch.transition({});
 		self.render({});
 		self.html.saveChangesDialog.modal('hide');
-	} else if (self.state.closing) {
+	} else if (closing) {
 		window.closeWindow({
 			request: 'true'
 			, onSuccess: () => {}

@@ -350,6 +350,7 @@ public class AbilityManager {
 		entry.value = change.talent;
 		entry.obj = change.talent;
 		talents.get().items.add(entry);
+		uk.me.mantas.eternity.save.model.GuidList.fitCapacity(talents.get());
 
 		return addAbilities(save, owner, change.abilities, minted)
 			&& adjustSkillBonuses(owner, change.skills, 1);

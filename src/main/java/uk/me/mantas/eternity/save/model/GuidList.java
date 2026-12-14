@@ -173,7 +173,7 @@ public final class GuidList {
 	}
 
 	/** Raises a list's Capacity to its count, when the count has passed it. */
-	static void fitCapacity (final CollectionProperty list) {
+	public static void fitCapacity (final CollectionProperty list) {
 		for (final Property field : list.properties) {
 			if (field != null && "Capacity".equals(field.name) && field instanceof SimpleProperty
 				&& ((SimpleProperty) field).value instanceof Integer

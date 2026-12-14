@@ -910,6 +910,7 @@ AbilityEditor.prototype.apply = function () {
 				, activeCharacter: Eternity.SavedGame.state.activeCharacter
 				, view: Eternity.SavedGame.views.ABILITIES
 			});
+			self.setStatus('Abilities updated. Save to write it to a file.');
 		}
 		, onFailure: (code, message) => {
 			self.transition({working: false, character: self.state.character});

@@ -151,7 +151,16 @@ public class WorkingSave {
 	}
 
 	private boolean isCopyOf (final File candidate) {
-		return copy != null && opened != null && opened.equals(candidate.getAbsoluteFile());
+		return copy != null && opened != null && candidate != null
+			&& canonical(opened).equals(canonical(candidate));
+	}
+
+	private static File canonical (final File file) {
+		try {
+			return file.getCanonicalFile();
+		} catch (final IOException e) {
+			return file.getAbsoluteFile();
+		}
 	}
 
 	private void discardCopy () {

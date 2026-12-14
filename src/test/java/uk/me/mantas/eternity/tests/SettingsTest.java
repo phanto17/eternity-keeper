@@ -68,4 +68,33 @@ public class SettingsTest extends TestHarness {
 		assertEquals(42, json.getInt("int"));
 		assertEquals("s", json.getString("string"));
 	}
+
+	@Test
+	public void corruptSettingsFileFallsBackToEmptyObjectInsteadOfCrashing () throws IOException {
+		final Optional<File> settingsLocation = EKUtils.createTempDir(PREFIX);
+		assertTrue(settingsLocation.isPresent());
+
+		final File settingsFile = new File(settingsLocation.get(), "settings.json");
+		Environment.getInstance().directory().settingsFile(settingsFile);
+		FileUtils.writeStringToFile(settingsFile, "{truncated", "UTF-8");
+
+		Settings.initialise();
+		assertEquals(0, Settings.getInstance().json.length());
+	}
+
+	@Test
+	public void saveWritesSettingsCleanlyWithoutLeavingTempFiles () throws IOException {
+		final Optional<File> settingsLocation = EKUtils.createTempDir(PREFIX);
+		assertTrue(settingsLocation.isPresent());
+
+		final File settingsFile = new File(settingsLocation.get(), "settings.json");
+		Environment.getInstance().directory().settingsFile(settingsFile);
+		Settings.initialise();
+		Settings.getInstance().json.put("gameLocation", "D:/Games/PoE");
+		Settings.getInstance().save();
+
+		assertEquals("D:/Games/PoE",
+			new JSONObject(FileUtils.readFileToString(settingsFile, "UTF-8")).getString("gameLocation"));
+		assertArrayEquals(new String[] {"settings.json"}, settingsLocation.get().list());
+	}
 }

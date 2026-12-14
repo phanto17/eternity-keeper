@@ -48,10 +48,12 @@ public class SaveSettings extends CefMessageRouterHandlerAdapter {
 			Iterator<String> keys = json.keys();
 
 			// The game's names are read once and kept: out of the install, in
-			// one language. Another install or another language means reading
-			// them again; any other setting leaves them be.
+			// one language. Another install, language or game-data folder means
+			// reading them again; any other setting leaves them be.
 			final boolean namesChange =
-				changes(settings, json, "language") || changes(settings, json, "gameLocation");
+				changes(settings, json, "language")
+				|| changes(settings, json, "gameLocation")
+				|| changes(settings, json, "itemDataLocation");
 
 			while (keys.hasNext()) {
 				String key = keys.next();
@@ -67,6 +69,8 @@ public class SaveSettings extends CefMessageRouterHandlerAdapter {
 			logger.error(
 				"Unable to read JSON-formatted settings data from client: %s%n"
 				, e.getMessage());
+			callback.failure(-1, "Unable to read settings JSON.");
+			return true;
 		}
 
 		callback.success("");

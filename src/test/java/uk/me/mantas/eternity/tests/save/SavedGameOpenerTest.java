@@ -1340,4 +1340,66 @@ public class SavedGameOpenerTest extends TestHarness {
 				+ ",\"B\":{\"type\":\"java.lang.Integer\",\"value\":2}}}"
 			, result.toString());
 	}
+
+	@Test
+	public void globalsToJSONAndComponentScalarsTolerateNullValuesAndMissingOverrideName () {
+		final ExposedClass exposedOpener = expose(SavedGameOpener.class);
+
+		// Missing m_data in GlobalVariables should not NPE.
+		final Property globalProperty = mock(Property.class);
+		final ObjectPersistencePacket global = new ObjectPersistencePacket();
+		final ComponentPersistencePacket gv = new ComponentPersistencePacket();
+		globalProperty.obj = global;
+		global.ComponentPackets = new ComponentPersistencePacket[]{gv};
+		gv.TypeString = "GlobalVariables";
+		gv.Variables = new HashMap<>();
+		final JSONObject globalResult = exposedOpener.call("globalsToJSON", globalProperty);
+		assertNotNull(globalResult);
+
+		// Null value in CharacterStats and missing OverrideName should not NPE.
+		final ObjectPersistencePacket ch = new ObjectPersistencePacket();
+		ch.ObjectName = "Companion_GGP(Clone)";
+		final ComponentPersistencePacket stats = new ComponentPersistencePacket();
+		stats.TypeString = "CharacterStats";
+		stats.Variables = new HashMap<>();
+		stats.Variables.put("Level", 5);
+		stats.Variables.put("NullEntry", null);
+		ch.ComponentPackets = new ComponentPersistencePacket[]{stats};
+
+		final Property charProp = mock(Property.class);
+		charProp.obj = ch;
+		final SavedGameOpener opener = new SavedGameOpener("", null);
+		final ExposedClass exposedInstance = expose(opener);
+		final Map<Object, Class> charArgs = new LinkedHashMap<>();
+		charArgs.put(new AbstractMap.SimpleEntry<>("guid-1", charProp), Map.Entry.class);
+		final Optional<JSONObject> charJson = exposedInstance.call("charactersToJSON", charArgs);
+		assertTrue(charJson.isPresent());
+		assertEquals(5, charJson.get().getInt("level"));
+	}
+
+	@Test
+	public void companionFallbackPortraitUsesRegistryPortraitName () throws Exception {
+		final File gameDir = EKUtils.createTempDir(PREFIX).get();
+		final File portraitsDir = new File(gameDir,
+			Environment.getInstance().config().pillarsDataDirectory()
+				+ "/data/art/gui/portraits/companion");
+		assertTrue(portraitsDir.mkdirs());
+		final byte[] durancePng = new byte[] {(byte) 0x89, 0x50, 0x4e, 0x47, 1, 2, 3};
+		FileUtils.writeByteArrayToFile(new File(portraitsDir, "portrait_durance_lg.png"), durancePng);
+
+		final Settings mockSettings = mockSettings();
+		mockSettings.json = new JSONObject().put("gameLocation", gameDir.getAbsolutePath());
+
+		final ObjectPersistencePacket durance = new ObjectPersistencePacket();
+		durance.ObjectName = "Companion_GGP(Clone)";
+		durance.ComponentPackets = new ComponentPersistencePacket[0];
+
+		final SavedGameOpener opener = new SavedGameOpener("", null);
+		final ExposedClass exposed = expose(opener);
+		final Map<Object, Class> args = new LinkedHashMap<>();
+		args.put(durance, ObjectPersistencePacket.class);
+		args.put(true, boolean.class);
+		final String encoded = exposed.call("extractPortrait", args);
+		assertEquals(java.util.Base64.getEncoder().encodeToString(durancePng), encoded);
+	}
 }

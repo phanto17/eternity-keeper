@@ -65,7 +65,7 @@ public class UpdateGrimoires extends SaveMutationHandler {
 				final Optional<AbilityCatalog.Entry> entry = catalog.lookup(prefab);
 				if (!entry.isPresent()) {
 					logger.error("No catalogued spell named '%s'.%n", prefab);
-					continue;
+					return "Unknown spell '" + prefab + "' is not in the ability catalog. Nothing was changed.";
 				}
 
 				spells.add(new Spell(prefab, entry.get().spellLevel));
@@ -74,7 +74,8 @@ public class UpdateGrimoires extends SaveMutationHandler {
 			changes.add(new Change(grimoire.getString("guid"), spells));
 		}
 
-		return new GrimoireManager(save).apply(changes)
-			? null : "Grimoire update failed. Details are in eternity.log; Settings shows where it is.";
+		final GrimoireManager manager = new GrimoireManager(save);
+		manager.apply(changes);
+		return manager.problem().orElse(null);
 	}
 }

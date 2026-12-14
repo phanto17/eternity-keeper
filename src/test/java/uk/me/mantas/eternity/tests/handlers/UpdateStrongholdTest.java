@@ -125,4 +125,13 @@ public class UpdateStrongholdTest extends TestHarness {
 				&& keep.getInt("prestige") == 34;
 		}));
 	}
+
+	@Test
+	public void noOpApplySucceedsInsteadOfReportingFailure () throws IOException, URISyntaxException {
+		final File saveDir = keep();
+		final CefQueryCallback callback = apply(saveDir, new JSONArray());
+
+		verify(callback, timeout(15000)).success(anyString());
+		verify(callback, never()).failure(anyInt(), anyString());
+	}
 }

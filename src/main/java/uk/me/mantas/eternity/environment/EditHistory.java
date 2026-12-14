@@ -109,7 +109,6 @@ public class EditHistory {
 			clear();
 		}
 
-		discard(redo);
 		open = new Step(next++, directory.getAbsoluteFile());
 	}
 
@@ -160,6 +159,7 @@ public class EditHistory {
 			return 0;
 		}
 
+		discard(redo);
 		undo.addLast(step);
 		return step.id;
 	}
@@ -201,6 +201,24 @@ public class EditHistory {
 	 */
 	public synchronized boolean undo (final File directory, final long id) throws IOException {
 		return move(undo, redo, directory, id);
+	}
+
+	/**
+	 * Puts back the files step {@code id} replaced and discards the step
+	 * outright (never offering a broken or unreadable edit for Redo).
+	 *
+	 * @return false when it is not the latest undoable step of {@code directory}
+	 */
+	public synchronized boolean rollback (final File directory, final long id) throws IOException {
+		final Step step = undo.peekLast();
+		if (open != null || step == null || step.id != id || !same(step.directory, directory)) {
+			return false;
+		}
+
+		swap(step);
+		undo.removeLast();
+		abandon(step);
+		return true;
 	}
 
 	/**
@@ -305,7 +323,17 @@ public class EditHistory {
 		}
 
 		if (liveExists) {
-			moveOver(other, kept);
+			try {
+				moveOver(other, kept);
+			} catch (final IOException e) {
+				try {
+					moveOver(other, live);
+				} catch (final IOException restoreFailed) {
+					logger.error("Could not put %s back after swap failure: %s%n",
+						live.getAbsolutePath(), restoreFailed.getMessage());
+				}
+				throw e;
+			}
 		}
 
 		step.kept.put(name, liveExists);

@@ -316,4 +316,30 @@ public class EditHistoryTest extends TestHarness {
 		rewrite(history, unrelated, "notes, edited");
 		assertEquals("a file outside the save is none of the step's business", 0, history.commit());
 	}
+
+	@Test
+	public void anAbortedOrEmptyStepKeepsRedoableStepsIntact () throws Exception {
+		final File save = save();
+		final File area = new File(save, "AR_0604.lvl");
+		FileUtils.writeStringToFile(area, "0", StandardCharsets.UTF_8);
+		final EditHistory history = history();
+
+		history.begin(save);
+		rewrite(history, area, "1");
+		final long one = history.commit();
+		assertTrue(history.undo(save, one));
+		assertEquals(Collections.singletonList(one), history.redoable());
+
+		// An edit that is refused/aborted before committing must not wipe redo.
+		history.begin(save);
+		history.abort();
+		assertEquals(Collections.singletonList(one), history.redoable());
+
+		// A no-op commit (wrote nothing) must also keep redo intact.
+		history.begin(save);
+		assertEquals(0, history.commit());
+		assertEquals(Collections.singletonList(one), history.redoable());
+		assertTrue(history.redo(save, one));
+		assertEquals("1", text(area));
+	}
 }

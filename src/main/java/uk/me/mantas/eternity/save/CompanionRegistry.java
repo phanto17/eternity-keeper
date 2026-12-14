@@ -163,6 +163,16 @@ public final class CompanionRegistry {
 			.orElse(companion.displayName);
 	}
 
+	public static Optional<Companion> byObjectName (final String objectName) {
+		if (objectName == null) {
+			return Optional.empty();
+		}
+
+		return ALL.stream()
+			.filter(companion -> namedFor(objectName, companion.objectNamePrefix))
+			.findFirst();
+	}
+
 	/**
 	 * The display name for a saved object, preserving a user-entered override.
 	 * An empty result means the object is not a registered story companion.
@@ -173,14 +183,8 @@ public final class CompanionRegistry {
 		if (override != null && !override.trim().isEmpty()) {
 			return Optional.of(override.trim());
 		}
-		if (objectName == null) {
-			return Optional.empty();
-		}
 
-		return ALL.stream()
-			.filter(companion -> namedFor(objectName, companion.objectNamePrefix))
-			.findFirst()
-			.map(CompanionRegistry::displayName);
+		return byObjectName(objectName).map(CompanionRegistry::displayName);
 	}
 
 	// "Companion_Eder(Clone)" and "Companion_Eder_2" are Edér; an object whose

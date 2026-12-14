@@ -159,14 +159,14 @@ public class StrongholdManager {
 		final Optional<DeserializedPackets> deserialized = read();
 		if (!deserialized.isPresent()) {
 			logger.error("Unable to deserialize MobileObjects.save.%n");
-			return false;
+			throw refused("MobileObjects.save could not be read.");
 		}
 
 		final SaveModel save = SaveModel.of(deserialized.get());
 		final Optional<Component> stronghold = stronghold(save);
 		if (!stronghold.isPresent()) {
 			logger.error("Save has no Stronghold component.%n");
-			return false;
+			throw refused("This save has no Stronghold component to edit.");
 		}
 
 		// Activation has to be settled before anything else: an upgrade on a
@@ -261,6 +261,7 @@ public class StrongholdManager {
 		}
 
 		list.get().items.add(upgradeEntry(type.get()));
+		uk.me.mantas.eternity.save.model.GuidList.fitCapacity(list.get());
 
 		adjust(stronghold, "Prestige", upgrade.get().prestige);
 		adjust(stronghold, "Security", upgrade.get().security);

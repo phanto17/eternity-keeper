@@ -377,4 +377,23 @@ public class StrongholdManagerTest extends TestHarness {
 
 		assertEquals(11, stronghold(saveDir).Variables.get("Prestige"));
 	}
+
+	@Test
+	public void buildingUpgradesRaisesCapacityToAtLeastItemCount () throws Exception {
+		final File saveDir = setupSave();
+		assertTrue(new StrongholdManager(saveDir).apply(Arrays.asList(
+			StrongholdManager.Change.activate(true)
+			, StrongholdManager.Change.addUpgrade("EasternBarbican")
+			, StrongholdManager.Change.addUpgrade("MainKeep"))));
+
+		final uk.me.mantas.eternity.save.model.SaveModel save =
+			uk.me.mantas.eternity.save.model.SaveModel.of(
+				new PacketDeserializer(new File(saveDir, "MobileObjects.save")).deserialize().get());
+		final uk.me.mantas.eternity.serializer.properties.CollectionProperty list =
+			(uk.me.mantas.eternity.serializer.properties.CollectionProperty)
+				save.inGameGlobal().get().component("Stronghold").get().variable("m_upgradesBuilt").get();
+		final int capacity = (Integer) list.<uk.me.mantas.eternity.serializer.properties.SimpleProperty>findProperty("Capacity").get().value;
+		assertTrue("Capacity " + capacity + " must be >= items " + list.items.size(),
+			capacity >= list.items.size());
+	}
 }
