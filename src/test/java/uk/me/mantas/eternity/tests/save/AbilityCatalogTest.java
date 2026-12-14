@@ -322,4 +322,15 @@ public class AbilityCatalogTest extends TestHarness {
 		assertEquals(Collections.singletonList("fireball"), offered);
 		assertTrue(catalog.lookup("debug_stun_spell").isPresent());
 	}
+
+	@Test
+	public void readsIconsFromItsOwnDirectoryWithoutItemCatalog () throws IOException {
+		final AbilityCatalog catalog = catalog();
+		final byte[] png = new byte[] {1, 2, 3, 4};
+		FileUtils.writeByteArrayToFile(new File(catalogDirectory, "icons/fireball.png"), png);
+		uk.me.mantas.eternity.save.ItemCatalog.useNoCatalog();
+
+		assertEquals(java.util.Base64.getEncoder().encodeToString(png), catalog.iconData("fireball.png"));
+		assertEquals("", catalog.iconData("../abilities.json"));
+	}
 }

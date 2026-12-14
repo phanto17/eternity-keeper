@@ -21,14 +21,9 @@ package uk.me.mantas.eternity.save;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.json.JSONTokener;
 import uk.me.mantas.eternity.Logger;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -60,6 +55,7 @@ public class AbilityCatalog {
 
 	private final Map<String, Entry> entries = new HashMap<>();
 	private final Map<String, Map<String, Unlock>> progression = new HashMap<>();
+	private final IconFolder icons;
 
 	/** One catalogued ability, spell or talent. Most fields may be absent. */
 	public static final class Entry {
@@ -207,7 +203,7 @@ public class AbilityCatalog {
 
 	public static synchronized AbilityCatalog getInstance () {
 		if (instance == null) {
-			instance = new AbilityCatalog(ItemCatalog.locateDataDirectory("abilities.json"));
+			instance = new AbilityCatalog(JsonCatalogFiles.locateDataDirectory("abilities.json"));
 		}
 
 		return instance;
@@ -240,6 +236,7 @@ public class AbilityCatalog {
 	}
 
 	private AbilityCatalog (final Optional<File> directory, final boolean quiet) {
+		this.icons = new IconFolder(directory.map(d -> new File(d, "icons")).orElse(null));
 		if (!directory.isPresent()) {
 			if (!quiet) {
 				logger.info(
@@ -349,30 +346,11 @@ public class AbilityCatalog {
 	}
 
 	private static JSONObject readJSON (final File file) {
-		if (!file.isFile()) {
-			return null;
-		}
-
-		try (final Reader reader = new BufferedReader(
-			new InputStreamReader(new FileInputStream(file), "UTF-8"))) {
-
-			return new JSONObject(new JSONTokener(reader));
-		} catch (final Exception e) {
-			logger.error(
-				"Unable to read '%s': %s%n", file.getAbsolutePath(), e.getMessage());
-			return null;
-		}
+		return JsonCatalogFiles.readObject(file).orElse(null);
 	}
 
 	private static List<String> stringList (final JSONArray array) {
-		final List<String> values = new ArrayList<>();
-		if (array != null) {
-			for (int i = 0; i < array.length(); i++) {
-				values.add(array.getString(i).toLowerCase());
-			}
-		}
-
-		return Collections.unmodifiableList(values);
+		return JsonCatalogFiles.lowerStringList(array);
 	}
 
 	private static Map<String, Integer> intMap (final JSONObject object) {
@@ -534,17 +512,11 @@ public class AbilityCatalog {
 	 * own keys are lower-cased, so they cannot stand in for it.
 	 */
 	public static String prefabNameOf (final String path, final String fallback) {
-		if (path == null || path.isEmpty()) {
-			return fallback;
-		}
-
-		final String file = path.substring(path.lastIndexOf('/') + 1);
-		return file.endsWith(".prefab")
-			? file.substring(0, file.length() - ".prefab".length()) : file;
+		return JsonCatalogFiles.prefabName(path, fallback);
 	}
 
-	/** Base64 PNG for an icon, shared with the item catalog's icon directory. */
+	/** Base64 PNG for an icon from the catalog's icons folder, or empty. */
 	public String iconData (final String iconFile) {
-		return ItemCatalog.getInstance().iconData(iconFile);
+		return icons.data(iconFile);
 	}
 }

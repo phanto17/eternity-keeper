@@ -19,19 +19,15 @@
 
 package uk.me.mantas.eternity.handlers;
 
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONStringer;
-import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.environment.GameLocator;
-import uk.me.mantas.eternity.save.GameText;
+import uk.me.mantas.eternity.save.GameCatalogs;
 
-import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -40,29 +36,29 @@ import java.util.Optional;
 
 import static uk.me.mantas.eternity.environment.Variables.Key.*;
 
-public class GetDefaultSaveLocation extends CefMessageRouterHandlerAdapter {
-	private static final Logger logger = Logger.getLogger(GetDefaultSaveLocation.class);
+public class GetDefaultSaveLocation extends BridgeHandler {
+	public GetDefaultSaveLocation () {
+		super(Lane.WORKER);
+	}
 
 	@Override
-	public boolean onQuery (
-		final CefBrowser browser
-		, final long id
-		, final String request
-		, final boolean persistent
-		, final CefQueryCallback callback) {
+	protected void handle (final String request, final CefQueryCallback callback) {
 
 		final Environment environment = Environment.getInstance();
-		final JSONObject settings = Settings.getInstance().json;
+		final Settings settingsStore = Settings.getInstance();
 		String defaultSaveLocation = null;
 		String defaultGameLocation = null;
 
-		try {
-			defaultSaveLocation = settings.getString("savesLocation");
-		} catch (final JSONException ignored) {}
+		synchronized (settingsStore) {
+			final JSONObject settings = settingsStore.json;
+			try {
+				defaultSaveLocation = settings.getString("savesLocation");
+			} catch (final JSONException ignored) {}
 
-		try {
-			defaultGameLocation = settings.getString("gameLocation");
-		} catch (final JSONException ignored) {}
+			try {
+				defaultGameLocation = settings.getString("gameLocation");
+			} catch (final JSONException ignored) {}
+		}
 
 		if (defaultSaveLocation == null || defaultSaveLocation.length() < 1) {
 			final Optional<String> userProfile = environment.variables().get(USERPROFILE);
@@ -126,19 +122,21 @@ public class GetDefaultSaveLocation extends CefMessageRouterHandlerAdapter {
 		if (defaultGameLocation == null) {
 			defaultGameLocation = "";
 		} else {
-			final boolean found = !defaultGameLocation.equals(settings.optString("gameLocation", ""));
-			settings.put("gameLocation", defaultGameLocation);
+			final boolean found;
+			synchronized (settingsStore) {
+				found = !defaultGameLocation.equals(settingsStore.json.optString("gameLocation", ""));
+				settingsStore.json.put("gameLocation", defaultGameLocation);
+			}
 
 			// The game's names are read once and kept, out of the install that
 			// settings name: whatever asked before this one was found was told
 			// there is none.
 			if (found) {
-				GameText.startAgain();
+				GameCatalogs.resetAll();
 			}
 		}
 
 		callback.success(foundDefault(defaultSaveLocation, defaultGameLocation, notes));
-		return true;
 	}
 
 	private String foundDefault (
@@ -156,11 +154,5 @@ public class GetDefaultSaveLocation extends CefMessageRouterHandlerAdapter {
 
 		json.endArray().endObject();
 		return json.toString();
-	}
-
-	@Override
-	public void onQueryCanceled (final CefBrowser browser, final long id) {
-		// Not really sure what this means yet so log it for now.
-		logger.error("Query #%d was cancelled.%n", id);
 	}
 }

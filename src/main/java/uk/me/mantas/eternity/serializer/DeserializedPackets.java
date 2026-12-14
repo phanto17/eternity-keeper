@@ -20,10 +20,6 @@
 package uk.me.mantas.eternity.serializer;
 
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.environment.State;
-import uk.me.mantas.eternity.factory.SharpSerializerFactory;
-import uk.me.mantas.eternity.io.AtomicFiles;
 import uk.me.mantas.eternity.serializer.properties.Property;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 
@@ -39,9 +35,28 @@ import java.util.Optional;
 public class DeserializedPackets {
 	private static final Logger logger = Logger.getLogger(DeserializedPackets.class);
 
+	/**
+	 * Hook invoked immediately before {@link #replace(File)} moves a newly
+	 * written file over an existing target (used by the application to snapshot
+	 * files for Undo without coupling {@code serializer/} to {@code environment/}).
+	 */
+	@FunctionalInterface
+	public interface BeforeReplace {
+		void beforeReplace (File target) throws IOException;
+	}
+
+	private static volatile BeforeReplace beforeReplace = target -> {};
+
+	public static void setBeforeReplace (final BeforeReplace hook) {
+		beforeReplace = hook == null ? target -> {} : hook;
+	}
+
+	public static void resetBeforeReplace () {
+		beforeReplace = target -> {};
+	}
+
 	private List<Property> packets;
 	private final SimpleProperty count;
-	private final SharpSerializerFactory sharpSerializer;
 
 	// What the read that made these found: the file, how many packets its
 	// count promised and how many came back. Fixed when it was read, because
@@ -96,7 +111,6 @@ public class DeserializedPackets {
 		this.declared = declared;
 		this.read = packets.size();
 		this.readOnly = readOnly;
-		sharpSerializer = Environment.getInstance().factory().sharpSerializer();
 
 		if (readOnly) {
 			this.initialBreaches = Collections.emptyList();
@@ -200,47 +214,18 @@ public class DeserializedPackets {
 	 *         contradicting themselves; nothing is written at all.
 	 */
 	public void replace (final File target) throws IOException {
-		checkWritable(target.getName());
-		final File directory = target.getAbsoluteFile().getParentFile();
-		final File writing = File.createTempFile(target.getName() + ".", ".writing", directory);
-
-		try {
-			write(writing, SerializerFormat.PRESERVE);
-
-			if (writing.length() < 1) {
-				throw new IOException("Nothing was written for " + target.getName());
-			}
-
-			// An Apply being recorded keeps what it replaces, so it can be
-			// undone; one that cannot be kept is not written.
-			keepForUndo(target);
-			AtomicFiles.moveReplace(writing, target);
-		} finally {
-			if (writing.exists() && !writing.delete()) {
-				writing.deleteOnExit();
-			}
-		}
+		SaveTransaction.replaceAll(Collections.singletonMap(target, this));
 	}
 
-	private static void keepForUndo (final File target) throws IOException {
-		final State state = Environment.getInstance().state();
-		if (state == null) {
-			return;
-		}
-
-		try {
-			state.workingSave().history().keep(target);
-		} catch (final IOException e) {
-			throw new IOException("Could not keep a copy of " + target.getName()
-				+ " to undo this change with, so nothing was written: " + e.getMessage(), e);
-		}
+	static void keepForUndo (final File target) throws IOException {
+		beforeReplace.beforeReplace(target);
 	}
 
-	private void write (final File destination, final SerializerFormat outputFormat)
+	void write (final File destination, final SerializerFormat outputFormat)
 		throws IOException {
 
 		final SharpSerializer serializer =
-			sharpSerializer.forFile(destination.getAbsolutePath()).toFormat(outputFormat);
+			SharpSerializer.open(destination.getAbsolutePath()).toFormat(outputFormat);
 
 		serializer.serializeAll(count, packets);
 	}
@@ -249,7 +234,7 @@ public class DeserializedPackets {
 	// Nor is an edit that leaves the file contradicting itself where it did
 	// not before. The leading count is not the writer's to keep: it is set
 	// here, to what the file is about to hold (invariant 5).
-	private void checkWritable (final String name) throws WriteRefusedException {
+	void checkWritable (final String name) throws WriteRefusedException {
 		if (readOnly) {
 			throw new WriteRefusedException(
 				"These packets were read for looking only and cannot be written.");

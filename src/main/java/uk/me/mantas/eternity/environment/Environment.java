@@ -19,9 +19,10 @@
 
 package uk.me.mantas.eternity.environment;
 
-import org.cef.OS;
 import uk.me.mantas.eternity.Logger;
+import uk.me.mantas.eternity.serializer.DeserializedPackets;
 
+import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -39,9 +40,6 @@ public class Environment {
 	// MobileObjects.save.
 	private ExecutorService mutationWorker = Executors.newSingleThreadExecutor();
 
-	private final Factories factories = new Factories();
-	public Factories factory () { return factories; }
-
 	private final Directories directories = new Directories();
 	public Directories directory () { return directories; }
 
@@ -54,10 +52,30 @@ public class Environment {
 	private final Variables variables = new Variables();
 	public Variables variables () { return variables; }
 
-	private final ClassFinder classFinder = new ClassFinder();
-	public ClassFinder classFinder () { return classFinder; }
+	private ClassFinder classFinder = null;
+	public synchronized ClassFinder classFinder () {
+		if (classFinder == null) {
+			classFinder = new ClassFinder();
+		}
 
-	private Environment () {}
+		return classFinder;
+	}
+
+	private Environment () {
+		DeserializedPackets.setBeforeReplace(target -> {
+			final State current = Environment.getInstance().state();
+			if (current == null) {
+				return;
+			}
+
+			try {
+				current.workingSave().history().keep(target);
+			} catch (final IOException e) {
+				throw new IOException("Could not keep a copy of " + target.getName()
+					+ " to undo this change with, so nothing was written: " + e.getMessage(), e);
+			}
+		});
+	}
 
 	public static Environment getInstance () {
 		if (instance == null) {
@@ -85,7 +103,7 @@ public class Environment {
 
 	public boolean isWindows () {
 		// This method just exists so we can mock it in tests.
-		return OS.isWindows();
+		return Platform.isWindows();
 	}
 
 	public static void joinAllWorkers () {

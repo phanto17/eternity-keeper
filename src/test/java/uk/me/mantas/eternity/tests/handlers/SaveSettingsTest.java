@@ -35,6 +35,8 @@ import java.util.Optional;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 public class SaveSettingsTest extends TestHarness {
 	@Test
@@ -52,6 +54,7 @@ public class SaveSettingsTest extends TestHarness {
 		JSONObject settings = Settings.getInstance().json;
 		String request = "{\"a\":\"b\",\"c\":\"d\"}";
 		cls.onQuery(mockBrowser, 0, request, false, mockCallback);
+		verify(mockCallback, timeout(10000)).success("");
 
 		assertEquals("b", settings.getString("a"));
 		assertEquals("d", settings.getString("c"));
@@ -65,7 +68,7 @@ public class SaveSettingsTest extends TestHarness {
 
 		cls.onQuery(mockBrowser, 0, "{not valid json", false, mockCallback);
 
-		org.mockito.Mockito.verify(mockCallback).failure(
+		org.mockito.Mockito.verify(mockCallback, timeout(10000)).failure(
 			org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyString());
 		org.mockito.Mockito.verify(mockCallback, org.mockito.Mockito.never())
 			.success(org.mockito.ArgumentMatchers.anyString());
@@ -83,6 +86,7 @@ public class SaveSettingsTest extends TestHarness {
 		final CefQueryCallback callback = mock(CefQueryCallback.class);
 		new SaveSettings().onQuery(mock(CefBrowser.class), 0,
 			new JSONObject().put("gameLocation", dir.getAbsolutePath()).toString(), false, callback);
+		verify(callback, timeout(10000)).success("");
 
 		org.junit.Assert.assertNotSame(
 			"PortraitCatalog must be invalidated when gameLocation changes",
@@ -101,6 +105,7 @@ public class SaveSettingsTest extends TestHarness {
 		final CefQueryCallback callback = mock(CefQueryCallback.class);
 		new SaveSettings().onQuery(mock(CefBrowser.class), 0,
 			new JSONObject().put("itemDataLocation", dir.getAbsolutePath()).toString(), false, callback);
+		verify(callback, timeout(10000)).success("");
 
 		org.junit.Assert.assertNotSame(
 			"ItemCatalog must be invalidated when itemDataLocation changes",

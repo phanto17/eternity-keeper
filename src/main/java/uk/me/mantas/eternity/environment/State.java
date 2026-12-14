@@ -18,7 +18,8 @@
 
 package uk.me.mantas.eternity.environment;
 
-import uk.me.mantas.eternity.handlers.ListSavedGames.SaveInfoLister;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class State {
 	State () {}
@@ -31,8 +32,11 @@ public class State {
 	private final WorkingSave workingSave = new WorkingSave(unpacked);
 	public WorkingSave workingSave () { return workingSave; }
 
-	private SaveInfoLister currentSaveLister = null;
-	public SaveInfoLister currentSaveLister () { return currentSaveLister; }
-	public void currentSaveLister (final SaveInfoLister lister) { currentSaveLister = lister; }
-
+	private final AtomicReference<ExtractionProgress> saveListProgress = new AtomicReference<>();
+	public Optional<ExtractionProgress> saveListProgress () {
+		return Optional.ofNullable(saveListProgress.get());
+	}
+	public void saveListProgress (final ExtractionProgress progress) {
+		saveListProgress.set(progress);
+	}
 }

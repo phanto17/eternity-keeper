@@ -21,7 +21,6 @@ package uk.me.mantas.eternity.save;
 
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.game.AIController.AISummonType;
 import uk.me.mantas.eternity.game.AIController.AggressionType;
 import uk.me.mantas.eternity.game.CompanionNames.Companions;
@@ -32,6 +31,7 @@ import uk.me.mantas.eternity.save.model.ComponentBuilder;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
+import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.TypePair;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
 import uk.me.mantas.eternity.serializer.properties.*;
@@ -88,8 +88,7 @@ public class PartyManager {
 	public boolean apply (final Map<String, Boolean> desired) throws IOException {
 		final File mobileObjectsFile = new File(saveDirectory, "MobileObjects.save");
 		final Optional<DeserializedPackets> deserialized =
-			Environment.getInstance().factory().packetDeserializer()
-				.forFile(mobileObjectsFile).deserialize();
+			new PacketDeserializer(mobileObjectsFile).deserialize();
 
 		if (!deserialized.isPresent()) {
 			logger.error("Unable to deserialize MobileObjects.save.%n");

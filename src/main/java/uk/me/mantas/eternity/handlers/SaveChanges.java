@@ -18,66 +18,88 @@
 
 package uk.me.mantas.eternity.handlers;
 
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONException;
 import org.json.JSONStringer;
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.save.ChangesSaver;
 import uk.me.mantas.eternity.save.SaveWriteCommand;
+import uk.me.mantas.eternity.serializer.WriteRefusedException;
 
-public class SaveChanges extends CefMessageRouterHandlerAdapter {
-	private static final Logger logger = Logger.getLogger(SaveChanges.class);
+import java.io.IOException;
+
+public class SaveChanges extends BridgeHandler {
+	private static final Logger staticLogger = Logger.getLogger(SaveChanges.class);
+
+	public SaveChanges () {
+		super(Lane.MUTATION);
+	}
 
 	@Override
-	public boolean onQuery(
-			CefBrowser browser, long id, String request, boolean persistent, CefQueryCallback callback) {
+	protected void handle (final String request, final CefQueryCallback callback) {
+		runRequest(request, callback);
+	}
 
+	/** Parses a raw Save request and delivers the outcome to {@code callback}. */
+	public static void runRequest (final String request, final CefQueryCallback callback) {
 		final SaveWriteCommand command;
 		try {
 			command = new SaveWriteRequestAdapter().parse(request);
 		} catch (final JSONException e) {
 			callback.failure(-1, jsonError());
-			return true;
+			return;
 		}
-		Environment.getInstance().mutationWorker().execute(Answered.to(callback
-				, new ChangesSaver(command, callback)));
 
-		return true;
+		runSave(command, callback);
 	}
 
-	@Override
-	public void onQueryCanceled(CefBrowser browser, long id) {
-		logger.error("Query #%d was cancelled.%n", id);
+	/** Runs {@link ChangesSaver} and translates its outcome onto {@code callback}. */
+	public static void runSave (final SaveWriteCommand command, final CefQueryCallback callback) {
+		try {
+			new ChangesSaver(command).saveChanges();
+			callback.success("{\"success\":true}");
+		} catch (final JSONException e) {
+			callback.failure(-1, jsonError());
+		} catch (final WriteRefusedException e) {
+			staticLogger.error("Save refused: %s%n", e.getMessage());
+			callback.failure(-1, genericError(e.getMessage()));
+		} catch (final IOException e) {
+			staticLogger.error(e, "IO/Zip Error during save: %s%n", e.toString());
+			callback.failure(-1, genericError("IO Error: " + e.toString()));
+		} catch (final ChangesSaver.DeserializationException e) {
+			staticLogger.error("Unable to deserialize new save.%n");
+			callback.failure(-1, deserializationError());
+		} catch (final Exception e) {
+			staticLogger.error(e, "Unexpected error during save: %s%n", e.toString());
+			callback.failure(-1, genericError("Unexpected Error: " + e.toString()));
+		}
 	}
 
-	public static String jsonError() {
+	public static String jsonError () {
 		return new JSONStringer()
-				.object()
+			.object()
 				.key("error").value("Error parsing JSON request.")
-				.endObject()
-				.toString();
+			.endObject()
+			.toString();
 	}
 
-	public static String ioError() {
+	public static String ioError () {
 		return genericError("Unable to write new save file.");
 	}
 
-	public static String genericError(String message) {
+	public static String genericError (final String message) {
 		return new JSONStringer()
-				.object()
+			.object()
 				.key("error").value(message)
-				.endObject()
-				.toString();
+			.endObject()
+			.toString();
 	}
 
-	public static String deserializationError() {
+	public static String deserializationError () {
 		return new JSONStringer()
-				.object()
+			.object()
 				.key("error").value("Unable to deserialize new save file.")
-				.endObject()
-				.toString();
+			.endObject()
+			.toString();
 	}
 }

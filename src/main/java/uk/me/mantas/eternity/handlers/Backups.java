@@ -18,14 +18,10 @@
 
 package uk.me.mantas.eternity.handlers;
 
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.save.SaveBackups;
 import uk.me.mantas.eternity.save.SaveBackups.Backup;
 
@@ -39,20 +35,14 @@ import java.io.IOException;
  * why; {@code {"action": "restore", "id"}} puts one back in its folder, never
  * over a save that is there; {@code {"action": "open"}} shows the folder.
  */
-public class Backups extends CefMessageRouterHandlerAdapter {
-	private static final Logger logger = Logger.getLogger(Backups.class);
+public class Backups extends BridgeHandler {
+	public Backups () {
+		super(Lane.MUTATION);
+	}
 
 	@Override
-	public boolean onQuery (
-		final CefBrowser browser
-		, final long id
-		, final String request
-		, final boolean persistent
-		, final CefQueryCallback callback) {
-
-		// A restore copies a whole save; not on the browser's thread.
-		Environment.getInstance().workers().execute(Answered.to(callback, () -> answer(request, callback)));
-		return true;
+	protected void handle (final String request, final CefQueryCallback callback) {
+		answer(request, callback);
 	}
 
 	private void answer (final String request, final CefQueryCallback callback) {
@@ -125,10 +115,5 @@ public class Backups extends CefMessageRouterHandlerAdapter {
 		}
 
 		Desktop.getDesktop().open(folder);
-	}
-
-	@Override
-	public void onQueryCanceled (final CefBrowser browser, final long id) {
-		logger.error("Query #%d was cancelled.%n", id);
 	}
 }

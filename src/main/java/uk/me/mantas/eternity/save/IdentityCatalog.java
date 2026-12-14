@@ -21,16 +21,11 @@ package uk.me.mantas.eternity.save;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.json.JSONTokener;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.game.CharacterStats;
 import uk.me.mantas.eternity.game.Religion;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -230,7 +225,7 @@ public class IdentityCatalog {
 	public static synchronized IdentityCatalog getInstance () {
 		if (instance == null) {
 			instance = new IdentityCatalog(
-				ItemCatalog.locateDataDirectory("identity.json"), false);
+				JsonCatalogFiles.locateDataDirectory("identity.json"), false);
 		}
 
 		return instance;
@@ -302,21 +297,19 @@ public class IdentityCatalog {
 	}
 
 	private void load (final File catalogFile) {
-		try (final Reader reader = new BufferedReader(
-			new InputStreamReader(new FileInputStream(catalogFile), "UTF-8"))) {
+		final Optional<JSONObject> parsed = JsonCatalogFiles.readObject(catalogFile);
+		if (!parsed.isPresent()) {
+			return;
+		}
 
-			final JSONObject json = new JSONObject(new JSONTokener(reader));
-			readDevotions(json.optJSONObject("deities"), deities);
-			readDevotions(json.optJSONObject("orders"), orders);
+		final JSONObject json = parsed.get();
+		readDevotions(json.optJSONObject("deities"), deities);
+		readDevotions(json.optJSONObject("orders"), orders);
 
-			final JSONObject bonus = json.optJSONObject("dispositionBonus");
-			if (bonus != null) {
-				positiveBonus = doubles(bonus.optJSONArray("positive"));
-				negativeBonus = doubles(bonus.optJSONArray("negative"));
-			}
-		} catch (final Exception e) {
-			logger.error("Unable to read %s: %s%n"
-				, catalogFile.getAbsolutePath(), e.getMessage());
+		final JSONObject bonus = json.optJSONObject("dispositionBonus");
+		if (bonus != null) {
+			positiveBonus = doubles(bonus.optJSONArray("positive"));
+			negativeBonus = doubles(bonus.optJSONArray("negative"));
 		}
 	}
 
@@ -335,20 +328,9 @@ public class IdentityCatalog {
 
 			into.put(key, new Devotion(
 				GameText.said(entry, "name", key)
-				, strings(entry.optJSONArray("positive"))
-				, strings(entry.optJSONArray("negative"))));
+				, JsonCatalogFiles.stringList(entry.optJSONArray("positive"))
+				, JsonCatalogFiles.stringList(entry.optJSONArray("negative"))));
 		}
-	}
-
-	private static List<String> strings (final JSONArray array) {
-		final List<String> result = new ArrayList<>();
-		if (array != null) {
-			for (int i = 0; i < array.length(); i++) {
-				result.add(array.optString(i, ""));
-			}
-		}
-
-		return result;
 	}
 
 	private static double[] doubles (final JSONArray array) {

@@ -119,7 +119,7 @@ public class GetGameStructuresTest extends TestHarness {
 		when(environment.config().gameStructuresPkg()).thenReturn("");
 
 		getGameStructures.onQuery(mockBrowser, 0, "true", false, mockCallback);
-		verify(mockCallback).success("{"
+		verify(mockCallback, timeout(10000)).success("{"
 			+ "\"uk.me.mantas.eternity.tests.handlers"
 				+ ".GetGameStructuresTest$HasNestedEnum$HasSecondNestedEnum$SecondNestedEnum\":[]"
 			+ ",\"uk.me.mantas.eternity.tests.handlers"

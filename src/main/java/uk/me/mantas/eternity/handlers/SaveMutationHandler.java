@@ -18,13 +18,9 @@
 
 package uk.me.mantas.eternity.handlers;
 
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.environment.EditHistory;
-import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
 
 import java.io.File;
@@ -46,8 +42,10 @@ import java.io.IOException;
  * <p>These were seven copies of the same fifty lines, kept consistent only by
  * every copy remembering to do it.
  */
-public abstract class SaveMutationHandler extends CefMessageRouterHandlerAdapter {
-	private final Logger logger = Logger.getLogger(getClass());
+public abstract class SaveMutationHandler extends BridgeHandler {
+	protected SaveMutationHandler () {
+		super(Lane.MUTATION);
+	}
 
 	/**
 	 * Makes the edit.
@@ -73,23 +71,7 @@ public abstract class SaveMutationHandler extends CefMessageRouterHandlerAdapter
 	}
 
 	@Override
-	public final boolean onQuery (
-		final CefBrowser browser
-		, final long id
-		, final String request
-		, final boolean persistent
-		, final CefQueryCallback callback) {
-
-		Environment.getInstance().mutationWorker().execute(Answered.to(callback, () -> handle(request, callback)));
-		return true;
-	}
-
-	@Override
-	public void onQueryCanceled (final CefBrowser browser, final long id) {
-		logger.error("Query #%d cancelled.%n", id);
-	}
-
-	private void handle (final String request, final CefQueryCallback callback) {
+	protected final void handle (final String request, final CefQueryCallback callback) {
 		new SaveMutation(logger, recorded(), this::mutate).run(request, callback);
 	}
 }

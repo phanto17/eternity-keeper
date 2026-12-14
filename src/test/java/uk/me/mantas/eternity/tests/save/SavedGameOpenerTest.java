@@ -33,8 +33,8 @@ import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.factory.PacketDeserializerFactory;
 import uk.me.mantas.eternity.game.*;
+import uk.me.mantas.eternity.handlers.OpenSavedGame;
 import uk.me.mantas.eternity.save.GameText;
 import uk.me.mantas.eternity.save.ItemCatalog;
 import uk.me.mantas.eternity.save.StrongholdCatalog;
@@ -61,8 +61,7 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void mobileObjectsFileNotExists () {
 		CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		SavedGameOpener cls = new SavedGameOpener("404", mockCallback);
-		cls.run();
+		OpenSavedGame.deliver(new SavedGameOpener("404"), mockCallback);
 
 		verify(mockCallback).success("{\"error\":\"NOT_EXISTS\"}");
 	}
@@ -76,10 +75,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		Files.createFile(
 			new File(saveDir.get(), "MobileObjects.save").toPath());
 
-		SavedGameOpener cls =
-			new SavedGameOpener(saveDir.get().getAbsolutePath(), mockCallback);
-
-		cls.run();
+		OpenSavedGame.deliver(new SavedGameOpener(saveDir.get().getAbsolutePath()), mockCallback);
 		verify(mockCallback).success("{\"error\":\"DESERIALIZATION_ERR\"}");
 	}
 
@@ -88,7 +84,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		final File resources = new File(getClass().getResource("/").toURI());
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
 		final SavedGameOpener cls =
-			new SavedGameOpener(resources.getAbsolutePath(), mockCallback);
+			new SavedGameOpener(resources.getAbsolutePath());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
@@ -98,7 +94,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockJSON.getString("gameLocation")).thenReturn(
 			new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-		cls.run(); // we expect this to invoke success() on the mockCallback with JSON as below
+		OpenSavedGame.deliver(cls, mockCallback); // we expect this to invoke success() on the mockCallback with JSON as below
 
 		final File extractedFile =
 			new File(getClass().getResource("/SavedGameOpenerExtracted.json").toURI());
@@ -134,7 +130,7 @@ public class SavedGameOpenerTest extends TestHarness {
 			when(mockJSON.getString("gameLocation")).thenReturn(
 				new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-			new SavedGameOpener(resources.getAbsolutePath(), mockCallback).run();
+			OpenSavedGame.deliver(new SavedGameOpener(resources.getAbsolutePath()), mockCallback);
 
 			final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 			verify(mockCallback).success(response.capture());
@@ -185,7 +181,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockJSON.getString("gameLocation")).thenReturn(
 			new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-		new SavedGameOpener(resources.getAbsolutePath(), mockCallback).run();
+		OpenSavedGame.deliver(new SavedGameOpener(resources.getAbsolutePath()), mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -238,7 +234,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockJSON.getString("gameLocation")).thenReturn(
 			new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-		new SavedGameOpener(resources.getAbsolutePath(), mockCallback).run();
+		OpenSavedGame.deliver(new SavedGameOpener(resources.getAbsolutePath()), mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -287,7 +283,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockJSON.getString("gameLocation")).thenReturn(
 			new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-		new SavedGameOpener(resources.getAbsolutePath(), mockCallback).run();
+		OpenSavedGame.deliver(new SavedGameOpener(resources.getAbsolutePath()), mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -314,7 +310,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockJSON.getString("gameLocation")).thenReturn(
 			new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-		new SavedGameOpener(resources.getAbsolutePath(), mockCallback).run();
+		OpenSavedGame.deliver(new SavedGameOpener(resources.getAbsolutePath()), mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -368,7 +364,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockJSON.getString("gameLocation")).thenReturn(
 			new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-		new SavedGameOpener(resources.getAbsolutePath(), mockCallback).run();
+		OpenSavedGame.deliver(new SavedGameOpener(resources.getAbsolutePath()), mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -399,7 +395,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockJSON.getString("gameLocation")).thenReturn(
 			new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-		new SavedGameOpener(resources.getAbsolutePath(), mockCallback).run();
+		OpenSavedGame.deliver(new SavedGameOpener(resources.getAbsolutePath()), mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -438,9 +434,9 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockJSON.getString("gameLocation")).thenReturn(
 			new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-		new SavedGameOpener(
-			new File(resources, "GrimoireManagerTest").getAbsolutePath()
-			, mockCallback).run();
+		OpenSavedGame.deliver(
+			new SavedGameOpener(new File(resources, "GrimoireManagerTest").getAbsolutePath())
+			, mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -474,7 +470,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockJSON.getString("gameLocation")).thenReturn(
 			new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-		new SavedGameOpener(resources.getAbsolutePath(), mockCallback).run();
+		OpenSavedGame.deliver(new SavedGameOpener(resources.getAbsolutePath()), mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -498,7 +494,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockJSON.getString("gameLocation")).thenReturn(
 			new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-		new SavedGameOpener(resources.getAbsolutePath(), mockCallback).run();
+		OpenSavedGame.deliver(new SavedGameOpener(resources.getAbsolutePath()), mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -540,7 +536,7 @@ public class SavedGameOpenerTest extends TestHarness {
 			when(mockJSON.getString("gameLocation")).thenReturn(
 				new File(resources, "SavedGameOpenerTest").getAbsolutePath());
 
-			new SavedGameOpener(resources.getAbsolutePath(), mockCallback).run();
+			OpenSavedGame.deliver(new SavedGameOpener(resources.getAbsolutePath()), mockCallback);
 
 			final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 			verify(mockCallback).success(response.capture());
@@ -572,9 +568,9 @@ public class SavedGameOpenerTest extends TestHarness {
 		final Settings mockSettings = mockSettings();
 		mockSettings.json = new JSONObject();
 
-		new SavedGameOpener(
-			new File(resources, "StrongholdManagerTest").getAbsolutePath()
-			, mockCallback).run();
+		OpenSavedGame.deliver(
+			new SavedGameOpener(new File(resources, "StrongholdManagerTest").getAbsolutePath())
+			, mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -655,9 +651,9 @@ public class SavedGameOpenerTest extends TestHarness {
 		final Settings mockSettings = mockSettings();
 		mockSettings.json = new JSONObject();
 
-		new SavedGameOpener(
-			new File(resources, "InventoryManagerTest").getAbsolutePath()
-			, mockCallback).run();
+		OpenSavedGame.deliver(
+			new SavedGameOpener(new File(resources, "InventoryManagerTest").getAbsolutePath())
+			, mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(mockCallback).success(response.capture());
@@ -724,18 +720,6 @@ public class SavedGameOpenerTest extends TestHarness {
 		}
 	}
 
-	private PacketDeserializer mockDeserializer (final Environment mockEnvironment)
-		throws FileNotFoundException {
-
-		final PacketDeserializerFactory mockFactory = mock(PacketDeserializerFactory.class);
-		final PacketDeserializer mockDeserializer = mock(PacketDeserializer.class);
-
-		when(mockEnvironment.factory().packetDeserializer()).thenReturn(mockFactory);
-		when(mockFactory.forFile(any(File.class))).thenReturn(mockDeserializer);
-
-		return mockDeserializer;
-	}
-
 	/** A save folder holding a MobileObjects.save, whatever is in it. */
 	private File saveFolder () throws IOException {
 		final File folder = EKUtils.createTempDir(PREFIX).get();
@@ -747,13 +731,11 @@ public class SavedGameOpenerTest extends TestHarness {
 	// after it: it used to go on and send an empty save as well.
 	@Test
 	public void deserializeTestDeserializationError () throws IOException {
-		final Environment mockEnvironment = mockEnvironment();
-		final PacketDeserializer mockDeserializer = mockDeserializer(mockEnvironment);
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
 
-		when(mockDeserializer.deserializeEvenIfShort()).thenReturn(Optional.empty());
-
-		new SavedGameOpener(saveFolder().getAbsolutePath(), mockCallback).run();
+		OpenSavedGame.deliver(
+			new SavedGameOpener(saveFolder().getAbsolutePath(), file -> Optional.empty())
+			, mockCallback);
 
 		verify(mockCallback).success(DESERIALIZATION_ERR);
 		verifyNoMoreInteractions(mockCallback);
@@ -761,16 +743,15 @@ public class SavedGameOpenerTest extends TestHarness {
 
 	@Test
 	public void deserializeTestThrowsException () throws IOException {
-		final Environment mockEnvironment = mockEnvironment();
-		final PacketDeserializerFactory mockFactory = mock(PacketDeserializerFactory.class);
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
 
 		// Reading tolerates a short file, so the one thing left to throw is
 		// finding the file at all.
-		when(mockEnvironment.factory().packetDeserializer()).thenReturn(mockFactory);
-		when(mockFactory.forFile(any(File.class))).thenThrow(new FileNotFoundException());
-
-		new SavedGameOpener(saveFolder().getAbsolutePath(), mockCallback).run();
+		OpenSavedGame.deliver(
+			new SavedGameOpener(saveFolder().getAbsolutePath(), file -> {
+				throw new FileNotFoundException();
+			})
+			, mockCallback);
 
 		verify(mockCallback).success(DESERIALIZATION_ERR);
 		verifyNoMoreInteractions(mockCallback);
@@ -780,20 +761,12 @@ public class SavedGameOpenerTest extends TestHarness {
 	// is told, so it can take the edit back before it answers.
 	@Test
 	public void reopeningAnUnreadableSaveAnswersNothing () throws IOException {
-		final Environment mockEnvironment = mockEnvironment();
-		final PacketDeserializer mockDeserializer = mockDeserializer(mockEnvironment);
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-
-		when(mockDeserializer.deserializeEvenIfShort()).thenReturn(Optional.empty());
-
 		try {
-			new SavedGameOpener(saveFolder().getAbsolutePath(), mockCallback).reopen();
+			new SavedGameOpener(saveFolder().getAbsolutePath(), file -> Optional.empty()).open();
 			fail("an unreadable save was reopened");
 		} catch (final SavedGameOpener.Unreadable expected) {
 			assertTrue(expected.takenBack(), expected.takenBack().contains("taken back"));
 		}
-
-		verifyZeroInteractions(mockCallback);
 	}
 
 	@Test
@@ -818,7 +791,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		notFoundPacket.ObjectName = "SecondWind(Clone)";
 		notFound.obj = notFoundPacket;
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 
 		final Map<Object, Class> argMap = new HashMap<>();
@@ -850,7 +823,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		found.Variables.put("SupportedType", 1);
 		found.Variables.put("UnsupportedType", new CurrencyValue());
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 		assertEquals(
 			"{\"Found\":{\"SupportedType\":{\"type\":\"java.lang.Integer\",\"value\":1}}}"
@@ -893,7 +866,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		startsWithPlayerPacket.ObjectID = "Key_B";
 		startsWithPlayer.obj = startsWithPlayerPacket;
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 
 		final Map<Object, Class> argMap = new HashMap<Object, Class>(){{
@@ -928,7 +901,7 @@ public class SavedGameOpenerTest extends TestHarness {
 
 		mockSettings();
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 		final String result = exposedOpener.call("extractPortrait", packet, false);
 
@@ -950,7 +923,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		mockSettings.json = new JSONObject();
 		packet.ComponentPackets = new ComponentPersistencePacket[]{ component };
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 		final String result = exposedOpener.call("extractPortrait", packet, false);
 
@@ -974,7 +947,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		mockSettings.json = new JSONObject().put("gameLocation", testResources.getAbsolutePath());
 		packet.ComponentPackets = new ComponentPersistencePacket[]{ component };
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 		final String result = exposedOpener.call("extractPortrait", packet, false);
 
@@ -1007,7 +980,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		component.Variables = new HashMap<>();
 		packet.ComponentPackets = new ComponentPersistencePacket[]{ component };
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 		final String result = exposedOpener.call("extractPortrait", packet, true);
 
@@ -1040,7 +1013,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		component.Variables = new HashMap<>();
 		packet.ComponentPackets = new ComponentPersistencePacket[]{ component };
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 		final String result = exposedOpener.call("extractPortrait", packet, true);
 
@@ -1060,7 +1033,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		component.Variables = new HashMap<>();
 		packet.ComponentPackets = new ComponentPersistencePacket[]{ component };
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 		boolean result = exposedOpener.call("detectDead", packet);
 		assertFalse(result);
@@ -1084,7 +1057,7 @@ public class SavedGameOpenerTest extends TestHarness {
 	public void extractNameTest () {
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
 		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 
 		packet.ObjectName = "NoUnderscore";
@@ -1106,7 +1079,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
 		final ComponentPersistencePacket notStatsComponent = new ComponentPersistencePacket();
 		final ComponentPersistencePacket statsComponent = new ComponentPersistencePacket();
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 
 		notStatsComponent.TypeString = "NotCharacterStats";
@@ -1149,7 +1122,7 @@ public class SavedGameOpenerTest extends TestHarness {
 	public void detectCompanionTest () {
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
 		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404", mockCallback);
+		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 
 		packet.ObjectName = "Companion_Calisca";
@@ -1182,7 +1155,7 @@ public class SavedGameOpenerTest extends TestHarness {
 	private ExtractCurrencySetup setupExtractCurrency () {
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
 		final Logger mockLogger = interceptLogging(SavedGameOpener.class);
-		final SavedGameOpener opener = new SavedGameOpener("", mockCallback);
+		final SavedGameOpener opener = new SavedGameOpener("");
 		final ExposedClass exposedOpener = expose(opener);
 		return new ExtractCurrencySetup(mockLogger, exposedOpener);
 	}
@@ -1377,7 +1350,7 @@ public class SavedGameOpenerTest extends TestHarness {
 
 		final Property charProp = mock(Property.class);
 		charProp.obj = ch;
-		final SavedGameOpener opener = new SavedGameOpener("", null);
+		final SavedGameOpener opener = new SavedGameOpener("");
 		final ExposedClass exposedInstance = expose(opener);
 		final Map<Object, Class> charArgs = new LinkedHashMap<>();
 		charArgs.put(new AbstractMap.SimpleEntry<>("guid-1", charProp), Map.Entry.class);
@@ -1403,7 +1376,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		durance.ObjectName = "Companion_GGP(Clone)";
 		durance.ComponentPackets = new ComponentPersistencePacket[0];
 
-		final SavedGameOpener opener = new SavedGameOpener("", null);
+		final SavedGameOpener opener = new SavedGameOpener("");
 		final ExposedClass exposed = expose(opener);
 		final Map<Object, Class> args = new LinkedHashMap<>();
 		args.put(durance, ObjectPersistencePacket.class);

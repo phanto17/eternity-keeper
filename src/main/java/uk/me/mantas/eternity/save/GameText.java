@@ -106,12 +106,7 @@ public class GameText {
 	 * otherwise read once and kept.
 	 */
 	public static void startAgain () {
-		reset();
-		ItemCatalog.reset();
-		AbilityCatalog.reset();
-		StrongholdCatalog.reset();
-		IdentityCatalog.reset();
-		PortraitCatalog.reset();
+		GameCatalogs.resetAll();
 	}
 
 	/** Testing seam — pretends the game is not installed. */

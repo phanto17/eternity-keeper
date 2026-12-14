@@ -18,6 +18,7 @@
 
 package uk.me.mantas.eternity.handlers;
 
+import org.cef.callback.CefQueryCallback;
 import org.json.JSONObject;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.save.SaveComparison;
@@ -38,11 +39,19 @@ import java.io.IOException;
  * list's own unpacked folder are accepted -- the way {@code PortraitCatalog}
  * checks a portrait is in the portraits folder before reading it.
  */
-public class CompareSaves extends CatalogQuery {
+public class CompareSaves extends BridgeHandler {
 	private static final String REFUSED = "Only saves in the list can be compared.";
 
+	public CompareSaves () {
+		super(Lane.WORKER);
+	}
+
 	@Override
-	protected JSONObject answer (final JSONObject request) {
+	protected void handle (final String request, final CefQueryCallback callback) {
+		respondJson(request, callback, this::compare);
+	}
+
+	private JSONObject compare (final JSONObject request) {
 		return SaveComparison.compare(unpacked(request.getString("before")), unpacked(request.getString("after")));
 	}
 

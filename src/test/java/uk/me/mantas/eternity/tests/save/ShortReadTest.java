@@ -31,9 +31,8 @@ import org.mockito.ArgumentCaptor;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.factory.PacketDeserializerFactory;
-import uk.me.mantas.eternity.factory.SharpSerializerFactory;
 import uk.me.mantas.eternity.game.ObjectPersistencePacket;
+import uk.me.mantas.eternity.handlers.OpenSavedGame;
 import uk.me.mantas.eternity.handlers.SaveChanges;
 import uk.me.mantas.eternity.save.AbilityManager;
 import uk.me.mantas.eternity.save.AchievementsEnabler;
@@ -489,9 +488,6 @@ public class ShortReadTest extends TestHarness {
 		FileUtils.writeStringToFile(settingsFile, "{}", "UTF-8");
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
 		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
@@ -521,7 +517,7 @@ public class ShortReadTest extends TestHarness {
 			.toString();
 
 		final CefQueryCallback callback = mock(CefQueryCallback.class);
-		new ChangesSaver(request, callback).run();
+		SaveChanges.runRequest(request, callback);
 
 		verify(callback).failure(-1, SaveChanges.genericError("Only 16 of the 17 objects in "
 			+ "MobileObjects.save could be read, so nothing was written: the rest would have "
@@ -544,7 +540,7 @@ public class ShortReadTest extends TestHarness {
 			new File(resources(), "SavedGameOpenerTest").getAbsolutePath());
 
 		final CefQueryCallback callback = mock(CefQueryCallback.class);
-		new SavedGameOpener(saveDir.getAbsolutePath(), callback).run();
+		OpenSavedGame.deliver(new SavedGameOpener(saveDir.getAbsolutePath()), callback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
 		verify(callback).success(response.capture());

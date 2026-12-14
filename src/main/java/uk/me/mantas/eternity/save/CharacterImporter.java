@@ -23,7 +23,6 @@ import org.json.JSONObject;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.factory.PacketDeserializerFactory;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
@@ -57,12 +56,10 @@ public class CharacterImporter {
 	private final File opened;
 	private final boolean savedYet;
 	private final File chrFile;
-	private final PacketDeserializerFactory packetDeserializer;
 
 	public CharacterImporter (final String request, final String chrFilePath)
 		throws FileNotFoundException {
 
-		final Environment environment = Environment.getInstance();
 		final JSONObject json = new JSONObject(request);
 		opened = new File(json.getString("oldSave"));
 		savedYet = json.getBoolean("savedYet");
@@ -77,7 +74,6 @@ public class CharacterImporter {
 		}
 
 		this.chrFile = chrFile;
-		packetDeserializer = environment.factory().packetDeserializer();
 	}
 
 	/**
@@ -103,7 +99,7 @@ public class CharacterImporter {
 
 	public Optional<ImportConflict> detectConflict () throws IOException {
 		final Optional<DeserializedPackets> chrDeserialized =
-			packetDeserializer.forFile(chrFile).deserialize();
+			new PacketDeserializer(chrFile).deserialize();
 
 		if (!chrDeserialized.isPresent()) {
 			return Optional.empty();
@@ -116,7 +112,7 @@ public class CharacterImporter {
 
 		final File mobileObjectsFile = new File(saveFile(), "MobileObjects.save");
 		final Optional<DeserializedPackets> deserialized =
-			packetDeserializer.forFile(mobileObjectsFile).deserialize();
+			new PacketDeserializer(mobileObjectsFile).deserialize();
 
 		if (!deserialized.isPresent()) {
 			return Optional.empty();
@@ -137,7 +133,7 @@ public class CharacterImporter {
 	}
 
 	private boolean doImport (final boolean overwrite) throws IOException {
-		final PacketDeserializer chrDeserializer = packetDeserializer.forFile(chrFile);
+		final PacketDeserializer chrDeserializer = new PacketDeserializer(chrFile);
 		final Optional<DeserializedPackets> chrDeserialized = chrDeserializer.deserialize();
 		if (!chrDeserialized.isPresent()) {
 			return false;
@@ -151,7 +147,7 @@ public class CharacterImporter {
 		final File editing = Environment.getInstance().state().workingSave()
 			.forEditing(opened, savedYet);
 		final File mobileObjectsFile = new File(editing, "MobileObjects.save");
-		final PacketDeserializer deserializer = packetDeserializer.forFile(mobileObjectsFile);
+		final PacketDeserializer deserializer = new PacketDeserializer(mobileObjectsFile);
 		final Optional<DeserializedPackets> deserialized = deserializer.deserialize();
 		if (!deserialized.isPresent()) {
 			logger.error("Unable to deserialize MobileObjects.save.%n");

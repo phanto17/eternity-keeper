@@ -20,8 +20,6 @@
 package uk.me.mantas.eternity.save;
 
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.factory.PacketDeserializerFactory;
 import uk.me.mantas.eternity.io.AtomicFiles;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
@@ -45,8 +43,6 @@ public class CharacterExporter {
 	private final File chrFile;
 	private final String guid;
 
-	private final PacketDeserializerFactory packetDeserializer;
-
 	public CharacterExporter (
 		final String savePath
 		, final String guid
@@ -67,9 +63,6 @@ public class CharacterExporter {
 		this.saveDirectory = saveDirectory;
 		this.chrFile = chrFile;
 		this.guid = guid;
-
-		final Environment environment = Environment.getInstance();
-		packetDeserializer = environment.factory().packetDeserializer();
 	}
 
 	/**
@@ -87,7 +80,7 @@ public class CharacterExporter {
 			throw new FileNotFoundException(mobileObjectsFile.getAbsolutePath());
 		}
 
-		final PacketDeserializer deserializer = packetDeserializer.forFile(mobileObjectsFile);
+		final PacketDeserializer deserializer = new PacketDeserializer(mobileObjectsFile);
 		final Optional<DeserializedPackets> deserialized = deserializer.deserialize();
 		if (!deserialized.isPresent()) {
 			return false;

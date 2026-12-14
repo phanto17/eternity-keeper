@@ -98,22 +98,15 @@ public class DeadCompanionsTest extends TestHarness {
 		deserialized.get().reserialize(mobileObjectsFile);
 	}
 
-	private JSONObject open (final File saveDir) {
+	private JSONObject open (final File saveDir) throws SavedGameOpener.Unreadable {
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
 		mockSettings.json = mockJSON;
 		doThrow(new JSONException("")).when(mockJSON).getString(anyString());
 
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final AtomicReference<String> response = new AtomicReference<>();
-		doAnswer(invocation -> {
-			response.set(invocation.getArgument(0));
-			return null;
-		}).when(mockCallback).success(anyString());
-
-		new SavedGameOpener(saveDir.getAbsolutePath(), mockCallback).run();
-		assertNotNull(response.get());
-		return new JSONObject(response.get());
+		final JSONObject opened = new SavedGameOpener(saveDir.getAbsolutePath()).open();
+		assertNotNull(opened);
+		return opened;
 	}
 
 	private Optional<JSONObject> findCharacter (final JSONObject response, final String guid) {
@@ -130,7 +123,7 @@ public class DeadCompanionsTest extends TestHarness {
 
 	@Test
 	public void listsDeadCompanionWhenFlagSetAndObjectAbsent ()
-		throws URISyntaxException, IOException {
+		throws Exception {
 
 		final File saveDir = setupSave();
 		setGlobalFlag(saveDir, "b_Eder_Dead", 1);
@@ -153,7 +146,7 @@ public class DeadCompanionsTest extends TestHarness {
 	}
 
 	@Test
-	public void noDeadEntriesWhenNoFlagsSet () throws URISyntaxException, IOException {
+	public void noDeadEntriesWhenNoFlagsSet () throws Exception {
 		final File saveDir = setupSave();
 		final JSONObject response = open(saveDir);
 

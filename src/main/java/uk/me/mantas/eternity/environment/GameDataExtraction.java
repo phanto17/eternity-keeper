@@ -22,10 +22,6 @@ import org.apache.commons.io.FileUtils;
 import org.json.JSONException;
 import org.json.JSONObject;
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.save.AbilityCatalog;
-import uk.me.mantas.eternity.save.IdentityCatalog;
-import uk.me.mantas.eternity.save.ItemCatalog;
-import uk.me.mantas.eternity.save.StrongholdCatalog;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -62,6 +58,12 @@ public class GameDataExtraction {
 	private static final int LAST_WORDS = 3;
 
 	private static GameDataExtraction instance = null;
+	private static volatile Runnable onCatalogsChanged = () -> {};
+
+	/** Registers the callback invoked after a fresh game-data extraction finishes. */
+	public static void onCatalogsUpdated (final Runnable hook) {
+		onCatalogsChanged = hook == null ? () -> {} : hook;
+	}
 
 	private final Supplier<Optional<List<String>>> command;
 	private final File out;
@@ -120,16 +122,12 @@ public class GameDataExtraction {
 		this.onFinished = onFinished;
 	}
 
-	/** The editor's own: its extractor, its data folder, and its catalogs. */
+	/** The editor's own: its extractor, its data folder, and its registered catalog-reset hook. */
 	public static synchronized GameDataExtraction getInstance () {
 		if (instance == null) {
 			final AppPaths paths = AppPaths.forThisProcess();
-			instance = new GameDataExtraction(paths::extractor, paths.gameData(), () -> {
-				ItemCatalog.reset();
-				AbilityCatalog.reset();
-				StrongholdCatalog.reset();
-				IdentityCatalog.reset();
-			});
+			instance = new GameDataExtraction(
+				paths::extractor, paths.gameData(), () -> onCatalogsChanged.run());
 
 			// A run left behind by closing the editor would go on writing
 			// into its data folder with nothing to show for it.

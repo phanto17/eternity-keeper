@@ -27,15 +27,7 @@ import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.*;
-import uk.me.mantas.eternity.factory.SharpSerializerFactory;
-import uk.me.mantas.eternity.save.AbilityCatalog;
-import uk.me.mantas.eternity.save.ItemCatalog;
-import uk.me.mantas.eternity.save.GameText;
-import uk.me.mantas.eternity.environment.GameLanguage;
-import uk.me.mantas.eternity.environment.GameLocator;
-import uk.me.mantas.eternity.save.IdentityCatalog;
-import uk.me.mantas.eternity.save.PortraitCatalog;
-import uk.me.mantas.eternity.save.StrongholdCatalog;
+import uk.me.mantas.eternity.save.GameCatalogs;
 import uk.me.mantas.eternity.serializer.SerializerFormat;
 import uk.me.mantas.eternity.serializer.SharpSerializer;
 
@@ -53,7 +45,6 @@ import java.util.stream.Collectors;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Matchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -88,24 +79,21 @@ public abstract class TestHarness {
 		// after the snapshot above is deleted by cleanup with everything else.
 		System.setProperty(AppPaths.DATA_PROPERTY
 			, EKUtils.createTempDir(PREFIX).get().getAbsolutePath());
+		SharpSerializer.resetDefaultFactory();
 		Environment.initialise();
 		Settings.clear();
 
 		// Item and ability names and icons are read from the user's own game install, so
 		// tests pin them off — otherwise extraction output would differ
 		// between a machine with a game installed and one without.
-		ItemCatalog.useNoCatalog();
-		AbilityCatalog.useNoCatalog();
-		StrongholdCatalog.useNoCatalog();
-		IdentityCatalog.useNoCatalog();
-		PortraitCatalog.useNoCatalog();
-		GameText.useNoText();
+		GameCatalogs.useNone();
 		GameLocator.useNoGame();
 		GameLanguage.useNoSetting();
 	}
 
 	@After
 	public void cleanup () {
+		SharpSerializer.resetDefaultFactory();
 		// The real environment is a singleton, so a private copy one test's
 		// edit made would otherwise still be the live save in the next.
 		Environment.getInstance().state().workingSave().opening();
@@ -151,13 +139,11 @@ public abstract class TestHarness {
 
 		final Configuration mockConfiguration = mock(Configuration.class);
 		final Directories mockDirectories = mock(Directories.class);
-		final Factories mockFactory = mock(Factories.class);
 		final State mockState = mock(State.class);
 		final Variables mockVariables = mock(Variables.class);
 
 		when(mockEnvironment.config()).thenReturn(mockConfiguration);
 		when(mockEnvironment.directory()).thenReturn(mockDirectories);
-		when(mockEnvironment.factory()).thenReturn(mockFactory);
 		when(mockEnvironment.state()).thenReturn(mockState);
 		final UnpackedSaves unpacked = new UnpackedSaves();
 		when(mockState.unpacked()).thenReturn(unpacked);
@@ -209,13 +195,9 @@ public abstract class TestHarness {
 	protected static SharpSerializer mockSerializer (final Environment mockEnvironment)
 		throws FileNotFoundException {
 
-		final SharpSerializerFactory mockSerializerFactory = mock(SharpSerializerFactory.class);
 		final SharpSerializer mockSerializer = mock(SharpSerializer.class);
-
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(mockSerializerFactory);
-		when(mockSerializerFactory.forFile(anyString())).thenReturn(mockSerializer);
 		when(mockSerializer.toFormat(any(SerializerFormat.class))).thenReturn(mockSerializer);
-
+		SharpSerializer.setDefaultFactory(path -> mockSerializer);
 		return mockSerializer;
 	}
 }

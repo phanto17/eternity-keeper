@@ -29,9 +29,9 @@ import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.environment.WorkingSave;
-import uk.me.mantas.eternity.factory.PacketDeserializerFactory;
-import uk.me.mantas.eternity.factory.SharpSerializerFactory;
 import uk.me.mantas.eternity.game.*;
+import uk.me.mantas.eternity.handlers.SaveChanges;
+import uk.me.mantas.eternity.handlers.SaveWriteRequestAdapter;
 import uk.me.mantas.eternity.save.ChangesSaver;
 import uk.me.mantas.eternity.save.SaveBackups;
 import uk.me.mantas.eternity.save.SaveInfoXml;
@@ -61,12 +61,14 @@ import static uk.me.mantas.eternity.EKUtils.findComponent;
 import static uk.me.mantas.eternity.EKUtils.unwrapPacket;
 
 public class ChangesSaverTest extends TestHarness {
+	private static ChangesSaver saver (final JSONObject request) {
+		return new ChangesSaver(new SaveWriteRequestAdapter().parse(request));
+	}
+
 	@Test
 	public void errorParsingRequest () {
 		CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		ChangesSaver cls = new ChangesSaver("{}", mockCallback);
-
-		cls.run();
+		SaveChanges.runRequest("{}", mockCallback);
 		verify(mockCallback).failure(
 			-1
 			, "{\"error\":\"Error parsing JSON request.\"}");
@@ -89,10 +91,8 @@ public class ChangesSaverTest extends TestHarness {
 			+ "}"
 		+ "}";
 
-		ChangesSaver cls = new ChangesSaver(request, mockCallback);
 		mockEnvironment.state().workingSave().written(new File("/404"));
-
-		cls.run();
+		SaveChanges.runRequest(request, mockCallback);
 		verify(mockCallback).failure(
 			eq(-1)
 			, argThat((String error) ->
@@ -114,9 +114,6 @@ public class ChangesSaverTest extends TestHarness {
 
 		FileUtils.writeStringToFile(settingsFile, "{}");
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
@@ -161,9 +158,7 @@ public class ChangesSaverTest extends TestHarness {
 			.thenReturn(savesLocation.getAbsolutePath());
 
 		final File saveDirectory = new File(workingDirectory, "id 0 Encampment.savegame");
-		final ChangesSaver cls = new ChangesSaver(request, mockCallback);
-
-		cls.run();
+		SaveChanges.runRequest(request, mockCallback);
 		verify(mockCallback).success("{\"success\":true}");
 		assertEquals(saveDirectory, mockEnvironment.state().workingSave().written());
 		assertTrue(new File(savesLocation, saveDirectory.getName()).exists());
@@ -274,9 +269,6 @@ public class ChangesSaverTest extends TestHarness {
 
 		FileUtils.writeStringToFile(settingsFile, "{}");
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
@@ -315,7 +307,7 @@ public class ChangesSaverTest extends TestHarness {
 		when(mockJSON.optString(eq("savesLocation"), anyString()))
 			.thenReturn(savesLocation.getAbsolutePath());
 
-		new ChangesSaver(request, mockCallback).run();
+		SaveChanges.runRequest(request, mockCallback);
 		verify(mockCallback).success("{\"success\":true}");
 
 		final File saveDirectory = new File(workingDirectory, "id 0 Encampment.savegame");
@@ -364,9 +356,6 @@ public class ChangesSaverTest extends TestHarness {
 		FileUtils.writeStringToFile(settingsFile, "{}");
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
 		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
@@ -403,7 +392,7 @@ public class ChangesSaverTest extends TestHarness {
 			.toString();
 
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		new ChangesSaver(request, mockCallback).run();
+		SaveChanges.runRequest(request, mockCallback);
 		verify(mockCallback).success("{\"success\":true}");
 
 		final File written =
@@ -439,9 +428,6 @@ public class ChangesSaverTest extends TestHarness {
 		FileUtils.writeStringToFile(settingsFile, "{}");
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
 		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 		when(mockEnvironment.config().pillarsDataDirectory()).thenReturn("PillarsOfEternity_Data");
 
 		final String small = "data/art/gui/portraits/player/male/male_elf_01_sm.png";
@@ -475,7 +461,7 @@ public class ChangesSaverTest extends TestHarness {
 			, absolutePath.replace("\\", "\\\\"));
 
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		new ChangesSaver(request, mockCallback).run();
+		SaveChanges.runRequest(request, mockCallback);
 		verify(mockCallback).success("{\"success\":true}");
 
 		final File written = new File(savesLocation, "id 0 Encampment.savegame");
@@ -518,9 +504,6 @@ public class ChangesSaverTest extends TestHarness {
 		FileUtils.writeStringToFile(settingsFile, "{}");
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
 		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
@@ -550,7 +533,7 @@ public class ChangesSaverTest extends TestHarness {
 			.toString();
 
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		new ChangesSaver(request, mockCallback).run();
+		SaveChanges.runRequest(request, mockCallback);
 		verify(mockCallback).success("{\"success\":true}");
 
 		final File saveDirectory = new File(workingDirectory, "id 0 Encampment.savegame");
@@ -573,9 +556,6 @@ public class ChangesSaverTest extends TestHarness {
 		FileUtils.writeStringToFile(settingsFile, "{}");
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
 		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
@@ -597,7 +577,7 @@ public class ChangesSaverTest extends TestHarness {
 		assertTrue(working.history().commit() > 0);
 
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		new ChangesSaver(new JSONObject()
+		SaveChanges.runRequest(new JSONObject()
 			.put("savedYet", false)
 			.put("saveName", "AFTER APPLY")
 			.put("absolutePath", opened.getAbsolutePath())
@@ -607,7 +587,7 @@ public class ChangesSaverTest extends TestHarness {
 				.put("globals", new JSONObject()
 					.put("Global", new JSONObject())
 					.put("InGameGlobal", new JSONObject())))
-			.toString(), mockCallback).run();
+			.toString(), mockCallback);
 
 		verify(mockCallback).success("{\"success\":true}");
 		assertTrue(working.history().undoable().isEmpty());
@@ -622,9 +602,6 @@ public class ChangesSaverTest extends TestHarness {
 		FileUtils.writeStringToFile(settingsFile, "{}");
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
 		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
@@ -648,7 +625,7 @@ public class ChangesSaverTest extends TestHarness {
 					.put("Global", new JSONObject())
 					.put("InGameGlobal", new JSONObject())));
 
-		final File writtenDir = new ChangesSaver(request).saveChanges();
+		final File writtenDir = saver(request).saveChanges();
 		assertTrue(writtenDir.isDirectory());
 		assertTrue(new File(savesLocation, writtenDir.getName()).isFile());
 	}
@@ -665,9 +642,6 @@ public class ChangesSaverTest extends TestHarness {
 		FileUtils.writeStringToFile(settingsFile, "{}");
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
 		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
@@ -699,7 +673,7 @@ public class ChangesSaverTest extends TestHarness {
 					.put("Global", new JSONObject())
 					.put("InGameGlobal", new JSONObject())));
 
-		final File writtenDir = new ChangesSaver(request).saveChanges();
+		final File writtenDir = saver(request).saveChanges();
 		final Map<String, String> saveinfo = SaveInfoXml.read(new File(writtenDir, "saveinfo.xml"));
 		assertEquals("Newcomer", saveinfo.get("PlayerName"));
 		assertEquals("NAMED", saveinfo.get("UserSaveName"));
@@ -852,9 +826,6 @@ public class ChangesSaverTest extends TestHarness {
 		FileUtils.writeStringToFile(settingsFile, "{}", StandardCharsets.UTF_8);
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
 		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject mockJSON = mock(JSONObject.class);
@@ -878,7 +849,7 @@ public class ChangesSaverTest extends TestHarness {
 					.put("Global", new JSONObject())
 					.put("InGameGlobal", new JSONObject())));
 
-		final File writtenDir = new ChangesSaver(firstRequest).saveChanges();
+		final File writtenDir = saver(firstRequest).saveChanges();
 		final File archive = new File(savesLocation, writtenDir.getName());
 		assertTrue(archive.isFile());
 		assertTrue(SaveBackups.forThisProcess().list().isEmpty());
@@ -886,7 +857,7 @@ public class ChangesSaverTest extends TestHarness {
 		final JSONObject secondRequest = new JSONObject(firstRequest.toString())
 			.put("savedYet", true)
 			.put("saveName", "SECOND SAVE");
-		new ChangesSaver(secondRequest).saveChanges();
+		saver(secondRequest).saveChanges();
 
 		final File unpacked = EKUtils.createTempDir(PREFIX).get();
 		try (final ZipFile zip = new ZipFile(archive)) {
@@ -929,9 +900,6 @@ public class ChangesSaverTest extends TestHarness {
 		FileUtils.writeStringToFile(settingsFile, "{}", StandardCharsets.UTF_8);
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
 		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		mockSettings.json = new JSONObject().put("savesLocation", "");
@@ -951,7 +919,7 @@ public class ChangesSaverTest extends TestHarness {
 					.put("InGameGlobal", new JSONObject())));
 
 		try {
-			new ChangesSaver(request).execute();
+			saver(request).execute();
 			fail("expected IOException when savesLocation is empty");
 		} catch (final IOException expected) {
 		}
@@ -971,9 +939,6 @@ public class ChangesSaverTest extends TestHarness {
 		final File savesLocation = EKUtils.createTempDir(PREFIX).get();
 		when(mockEnvironment.directory().settingsFile()).thenReturn(settingsFile);
 		when(mockEnvironment.directory().working()).thenReturn(workingDirectory);
-		when(mockEnvironment.factory().packetDeserializer())
-			.thenReturn(new PacketDeserializerFactory());
-		when(mockEnvironment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		mockSettings.json = new JSONObject().put("savesLocation", savesLocation.getAbsolutePath());
@@ -993,7 +958,7 @@ public class ChangesSaverTest extends TestHarness {
 				.put("currency", 10.0));
 
 		try {
-			new ChangesSaver(request).execute();
+			saver(request).execute();
 			fail("expected IOException when MobileObjects.save is missing");
 		} catch (final IOException expected) {
 			assertTrue(expected.getMessage().contains("MobileObjects.save"));

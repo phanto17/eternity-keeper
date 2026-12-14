@@ -94,7 +94,9 @@ public class SaveTarget extends CefMessageRouterHandlerAdapter {
 				, dialogStartingPath(currentLocation(), fileName)
 				, new Vector<>()
 				, 0
-				, (selectedFilter, chosen) -> choose(chosen, callback));
+				, (selectedFilter, chosen) ->
+					Environment.getInstance().workers().execute(
+						Answered.to(callback, () -> choose(chosen, callback))));
 
 			return true;
 		}
@@ -162,8 +164,11 @@ public class SaveTarget extends CefMessageRouterHandlerAdapter {
 			return;
 		}
 
-		Settings.getInstance().json.put("savesLocation", folder.get().getAbsolutePath());
-		Settings.getInstance().save();
+		final Settings settings = Settings.getInstance();
+		synchronized (settings) {
+			settings.json.put("savesLocation", folder.get().getAbsolutePath());
+			settings.save();
+		}
 
 		final JSONObject response = new JSONObject();
 		response.put("directory", folder.get().getAbsolutePath());

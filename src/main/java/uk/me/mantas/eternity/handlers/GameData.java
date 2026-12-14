@@ -18,17 +18,15 @@
 
 package uk.me.mantas.eternity.handlers;
 
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONException;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.AppPaths;
 import uk.me.mantas.eternity.environment.AppVersion;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.environment.GameDataExtraction;
+import uk.me.mantas.eternity.save.GameCatalogs;
 import uk.me.mantas.eternity.save.ItemCatalog;
 
 import java.io.File;
@@ -40,24 +38,28 @@ import java.io.File;
  * "start"}} reads the install the Settings dialog names; {@code {"action":
  * "cancel"}} stops a run.
  */
-public class GameData extends CefMessageRouterHandlerAdapter {
-	private static final Logger logger = Logger.getLogger(GameData.class);
+public class GameData extends BridgeHandler {
+	static {
+		wireCatalogReset();
+	}
+
+	public GameData () {
+		super(Lane.WORKER);
+	}
+
+	public static void wireCatalogReset () {
+		GameDataExtraction.onCatalogsUpdated(GameCatalogs::resetAll);
+	}
 
 	@Override
-	public boolean onQuery (
-		final CefBrowser browser
-		, final long id
-		, final String request
-		, final boolean persistent
-		, final CefQueryCallback callback) {
-
+	protected void handle (final String request, final CefQueryCallback callback) {
 		final GameDataExtraction extraction = GameDataExtraction.getInstance();
 		final String action;
 		try {
 			action = new JSONObject(request).optString("action", "status");
 		} catch (final JSONException e) {
 			callback.failure(-1, "Unreadable request: " + e.getMessage());
-			return true;
+			return;
 		}
 
 		final String game = Settings.getInstance().json.optString("gameLocation", "");
@@ -83,11 +85,5 @@ public class GameData extends CefMessageRouterHandlerAdapter {
 		status.put("logFile", paths.logFile().getAbsolutePath());
 
 		callback.success(status.toString());
-		return true;
-	}
-
-	@Override
-	public void onQueryCanceled (final CefBrowser browser, final long id) {
-		logger.error("Query #%d was cancelled.%n", id);
 	}
 }

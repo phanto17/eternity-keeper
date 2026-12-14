@@ -20,17 +20,11 @@
 package uk.me.mantas.eternity.save;
 
 import org.json.JSONObject;
-import org.json.JSONTokener;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.game.StrongholdUpgrade;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -149,7 +143,7 @@ public class StrongholdCatalog {
 	public static synchronized StrongholdCatalog getInstance () {
 		if (instance == null) {
 			instance = new StrongholdCatalog(
-				ItemCatalog.locateDataDirectory("stronghold.json"), false);
+				JsonCatalogFiles.locateDataDirectory("stronghold.json"), false);
 		}
 
 		return instance;
@@ -190,58 +184,55 @@ public class StrongholdCatalog {
 	}
 
 	private void load (final File catalogFile) {
-		try (final Reader reader = new BufferedReader(
-			new InputStreamReader(new FileInputStream(catalogFile), "UTF-8"))) {
-
-			final JSONObject json = new JSONObject(new JSONTokener(reader));
-			maxHirelings = json.optInt("maxHirelings", DEFAULT_MAX_HIRELINGS);
-
-			final JSONObject entries = json.optJSONObject("upgrades");
-			if (entries == null) {
-				return;
-			}
-
-			for (final String key : entries.keySet()) {
-				final JSONObject entry = entries.optJSONObject(key);
-				if (entry == null) {
-					continue;
-				}
-
-				final Upgrade upgrade = new Upgrade(
-					key
-					, entry.optInt("ordinal", -1)
-					, GameText.said(entry, "name", key)
-					, GameText.said(entry, "description", "")
-					, entry.optInt("cost", 0)
-					, entry.optInt("days", 0)
-					, entry.optInt("prestige", 0)
-					, entry.optInt("security", 0)
-					, entry.optInt("order", 0)
-					, entry.optString("prerequisite", "")
-					, entry.optString("global", "")
-					, entry.optString("icon", "")
-					, entry.optInt("destructible", 0) != 0
-					, entry.optInt("hasBoon", 0) != 0);
-
-				upgrades.put(key, upgrade);
-				if (upgrade.ordinal >= 0) {
-					byOrdinal.put(upgrade.ordinal, upgrade);
-				}
-
-				ordered.add(upgrade);
-			}
-
-			ordered.sort((a, b) -> {
-				final int byOrder = Integer.compare(a.order, b.order);
-				return byOrder != 0 ? byOrder : a.key.compareTo(b.key);
-			});
-
-			logger.info("Loaded %d stronghold upgrades.%n", upgrades.size());
-		} catch (final Exception e) {
-			logger.error(
-				"Unable to read stronghold catalog '%s': %s%n"
-				, catalogFile.getAbsolutePath(), e.getMessage());
+		final Optional<JSONObject> parsed = JsonCatalogFiles.readObject(catalogFile);
+		if (!parsed.isPresent()) {
+			return;
 		}
+
+		final JSONObject json = parsed.get();
+		maxHirelings = json.optInt("maxHirelings", DEFAULT_MAX_HIRELINGS);
+
+		final JSONObject entries = json.optJSONObject("upgrades");
+		if (entries == null) {
+			return;
+		}
+
+		for (final String key : entries.keySet()) {
+			final JSONObject entry = entries.optJSONObject(key);
+			if (entry == null) {
+				continue;
+			}
+
+			final Upgrade upgrade = new Upgrade(
+				key
+				, entry.optInt("ordinal", -1)
+				, GameText.said(entry, "name", key)
+				, GameText.said(entry, "description", "")
+				, entry.optInt("cost", 0)
+				, entry.optInt("days", 0)
+				, entry.optInt("prestige", 0)
+				, entry.optInt("security", 0)
+				, entry.optInt("order", 0)
+				, entry.optString("prerequisite", "")
+				, entry.optString("global", "")
+				, entry.optString("icon", "")
+				, entry.optInt("destructible", 0) != 0
+				, entry.optInt("hasBoon", 0) != 0);
+
+			upgrades.put(key, upgrade);
+			if (upgrade.ordinal >= 0) {
+				byOrdinal.put(upgrade.ordinal, upgrade);
+			}
+
+			ordered.add(upgrade);
+		}
+
+		ordered.sort((a, b) -> {
+			final int byOrder = Integer.compare(a.order, b.order);
+			return byOrder != 0 ? byOrder : a.key.compareTo(b.key);
+		});
+
+		logger.info("Loaded %d stronghold upgrades.%n", upgrades.size());
 	}
 
 	public Optional<Upgrade> lookup (final String key) {

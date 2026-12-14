@@ -45,6 +45,7 @@ import java.util.Optional;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static uk.me.mantas.eternity.environment.Variables.Key.*;
 
@@ -78,7 +79,7 @@ public class GetDefaultSaveLocationTest extends TestHarness {
 		environment.variables().set(XDG_DATA_HOME, null);
 		environment.variables().set(HOME, null);
 		cls.onQuery(mockBrowser, 0, "", false, mockCallback);
-		verify(mockCallback).success(NO_DEFAULT);
+		verify(mockCallback, timeout(10000)).success(NO_DEFAULT);
 	}
 
 	@Test
@@ -98,7 +99,7 @@ public class GetDefaultSaveLocationTest extends TestHarness {
 
 		// USERPROFILE environment variable is set but no Pillars directory.
 		cls.onQuery(mockBrowser, 0, "", false, mockCallback);
-		verify(mockCallback).success(NO_DEFAULT);
+		verify(mockCallback, timeout(10000)).success(NO_DEFAULT);
 	}
 
 	@Test
@@ -123,7 +124,7 @@ public class GetDefaultSaveLocationTest extends TestHarness {
 
 		// We actually have a default save directory.
 		cls.onQuery(mockBrowser, 0, "", false, mockCallback);
-		verify(mockCallback).success(
+		verify(mockCallback, timeout(10000)).success(
 			String.format(JSON_SKELETON, pillarsSaves.getAbsolutePath().replace("\\", "\\\\"), ""));
 	}
 
@@ -151,7 +152,7 @@ public class GetDefaultSaveLocationTest extends TestHarness {
 		GameLocator.use(locatorFinding(drive.get()));
 
 		cls.onQuery(mockBrowser, 0, "", false, mockCallback);
-		verify(mockCallback).success(
+		verify(mockCallback, timeout(10000)).success(
 			String.format(
 				JSON_SKELETON
 				, ""
@@ -186,8 +187,10 @@ public class GetDefaultSaveLocationTest extends TestHarness {
 			uk.me.mantas.eternity.game.DatabaseString.StringTableType.Characters, 329));
 
 		GameLocator.use(locatorFinding(drive.get()));
+		final CefQueryCallback callback = mock(CefQueryCallback.class);
 		new GetDefaultSaveLocation().onQuery(
-			mock(CefBrowser.class), 0, "", false, mock(CefQueryCallback.class));
+			mock(CefBrowser.class), 0, "", false, callback);
+		verify(callback, timeout(10000)).success(org.mockito.ArgumentMatchers.anyString());
 
 		assertEquals(Optional.of("Crucible Knight")
 			, uk.me.mantas.eternity.save.GameText.getInstance().lookup(
@@ -230,7 +233,7 @@ public class GetDefaultSaveLocationTest extends TestHarness {
 		cls.onQuery(mockBrowser, 0, "", false, mockCallback);
 
 		final ArgumentCaptor<String> response = ArgumentCaptor.forClass(String.class);
-		verify(mockCallback).success(response.capture());
+		verify(mockCallback, timeout(10000)).success(response.capture());
 
 		final JSONObject json = new JSONObject(response.getValue());
 		assertEquals("", json.getString("gameLocation"));
@@ -278,7 +281,7 @@ public class GetDefaultSaveLocationTest extends TestHarness {
 		assertTrue(pillarsSaves.mkdirs());
 
 		cls.onQuery(mockBrowser, 0, "", false, mockCallback);
-		verify(mockCallback).success(
+		verify(mockCallback, timeout(10000)).success(
 			String.format(JSON_SKELETON, pillarsSaves.getAbsolutePath().replace("\\", "\\\\"), ""));
 
 		final File localPillarsSaves =
@@ -292,7 +295,7 @@ public class GetDefaultSaveLocationTest extends TestHarness {
 		environment.variables().set(HOME, saveLocation.get().getAbsolutePath());
 
 		cls.onQuery(mockBrowser, 0, "", false, mockCallback);
-		verify(mockCallback).success(
+		verify(mockCallback, timeout(10000)).success(
 			String.format(
 				JSON_SKELETON
 				, localPillarsSaves.getAbsolutePath().replace("\\", "\\\\")
@@ -325,7 +328,7 @@ public class GetDefaultSaveLocationTest extends TestHarness {
 		assertTrue(saves.mkdirs());
 
 		cls.onQuery(mockBrowser, 0, "", false, mockCallback);
-		verify(mockCallback).success(
+		verify(mockCallback, timeout(10000)).success(
 			String.format(
 				JSON_SKELETON
 				, saves.getAbsolutePath().replace("\\", "\\\\")
@@ -361,7 +364,7 @@ public class GetDefaultSaveLocationTest extends TestHarness {
 			emptyRegistry(), Collections.emptyList(), variables));
 
 		cls.onQuery(mockBrowser, 0, "", false, mockCallback);
-		verify(mockCallback).success(
+		verify(mockCallback, timeout(10000)).success(
 			String.format(
 				JSON_SKELETON
 				, ""

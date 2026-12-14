@@ -19,7 +19,6 @@
 package uk.me.mantas.eternity.environment;
 
 import org.apache.commons.io.FileUtils;
-import org.cef.OS;
 
 import java.io.File;
 import java.io.IOException;
@@ -85,7 +84,7 @@ public final class AppPaths {
 		}
 
 		return new AppPaths(code, new File(System.getProperty("user.dir", "."))
-			, System::getProperty, System::getenv, OS.isWindows());
+			, System::getProperty, System::getenv, Platform.isWindows());
 	}
 
 	/** For tests: every input the answers depend on. */

@@ -20,10 +20,10 @@
 package uk.me.mantas.eternity.save;
 
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
+import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.TypePair;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
@@ -248,7 +248,6 @@ public class GrimoireManager {
 	}
 
 	private Optional<DeserializedPackets> read () throws IOException {
-		return Environment.getInstance().factory().packetDeserializer()
-			.forFile(new File(saveDirectory, "MobileObjects.save")).deserialize();
+		return new PacketDeserializer(new File(saveDirectory, "MobileObjects.save")).deserialize();
 	}
 }

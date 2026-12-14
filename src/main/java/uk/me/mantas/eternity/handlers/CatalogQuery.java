@@ -18,14 +18,9 @@
 
 package uk.me.mantas.eternity.handlers;
 
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
 
 import java.util.Collection;
 import java.util.List;
@@ -41,49 +36,17 @@ import java.util.function.Function;
  * escaping the worker and leaving the browser waiting for a reply that never
  * comes.
  */
-public abstract class CatalogQuery extends CefMessageRouterHandlerAdapter {
-	private final Logger logger = Logger.getLogger(getClass());
+public abstract class CatalogQuery extends BridgeHandler {
+	protected CatalogQuery () {
+		super(Lane.WORKER);
+	}
 
 	/** The reply to a well-formed request. */
 	protected abstract JSONObject answer (JSONObject request);
 
 	@Override
-	public final boolean onQuery (
-		final CefBrowser browser
-		, final long id
-		, final String request
-		, final boolean persistent
-		, final CefQueryCallback callback) {
-
-		Environment.getInstance().workers().execute(Answered.to(callback, () -> respond(request, callback)));
-		return true;
-	}
-
-	@Override
-	public void onQueryCanceled (final CefBrowser browser, final long id) {
-		logger.error("Query #%d cancelled.%n", id);
-	}
-
-	private void respond (final String request, final CefQueryCallback callback) {
-		final JSONObject json;
-		try {
-			json = new JSONObject(request);
-		} catch (final JSONException e) {
-			logger.error("Error parsing JSON request: %s%n", request);
-			callback.failure(-1, "Error parsing JSON request.");
-			return;
-		}
-
-		final String response;
-		try {
-			response = answer(json).toString();
-		} catch (final RuntimeException e) {
-			logger.error(e, "Answering %s failed: %s%n", request, e.getMessage());
-			callback.failure(-1, "Could not answer: " + e.getMessage());
-			return;
-		}
-
-		callback.success(response);
+	protected final void handle (final String request, final CefQueryCallback callback) {
+		respondJson(request, callback, this::answer);
 	}
 
 	/** The first row a paged request wants; never before the start. */

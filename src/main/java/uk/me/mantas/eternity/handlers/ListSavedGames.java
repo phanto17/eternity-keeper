@@ -61,7 +61,7 @@ public class ListSavedGames extends CefMessageRouterHandlerAdapter {
 		// Spawn a separate thread to handle all the file stuff so we don't
 		// lock up the UI.
 		final SaveInfoLister lister = new SaveInfoLister(request, callback);
-		environment.state().currentSaveLister(lister);
+		environment.state().saveListProgress(lister::progressPercent);
 		environment.workers().execute(Answered.to(callback, lister));
 
 		return true;
@@ -81,6 +81,21 @@ public class ListSavedGames extends CefMessageRouterHandlerAdapter {
 		public SaveInfoLister (final String savesLocation, final CefQueryCallback callback) {
 			this.savesLocation = savesLocation;
 			this.callback = callback;
+		}
+
+		public double progressPercent () {
+			final SaveGameExtractor current = extractor;
+			if (current == null) {
+				return 0d;
+			}
+
+			final int total = current.totalFiles.get();
+			final int count = current.currentCount.get();
+			if (total < 1 || count < 1) {
+				return 0d;
+			}
+
+			return ((double) count / (double) total) * 100d;
 		}
 
 		@Override

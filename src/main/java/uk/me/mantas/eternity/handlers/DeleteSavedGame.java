@@ -19,12 +19,8 @@
 package uk.me.mantas.eternity.handlers;
 
 import org.apache.commons.io.FileUtils;
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.save.SaveBackups;
 import uk.me.mantas.eternity.save.SaveBackups.Reason;
 
@@ -40,20 +36,14 @@ import java.util.Locale;
  * only a {@code .savegame} file is ever deleted: the path comes from the
  * page, and this used to delete whatever it named.
  */
-public class DeleteSavedGame extends CefMessageRouterHandlerAdapter {
-	private static final Logger logger = Logger.getLogger(DeleteSavedGame.class);
+public class DeleteSavedGame extends BridgeHandler {
+	public DeleteSavedGame () {
+		super(Lane.MUTATION);
+	}
 
 	@Override
-	public boolean onQuery (
-		final CefBrowser browser
-		, final long id
-		, final String request
-		, final boolean persistent
-		, final CefQueryCallback callback) {
-
-		// The copy of a large save takes a moment; not on the browser's thread.
-		Environment.getInstance().workers().execute(Answered.to(callback, () -> delete(new File(request), callback)));
-		return true;
+	protected void handle (final String request, final CefQueryCallback callback) {
+		delete(new File(request), callback);
 	}
 
 	private void delete (final File save, final CefQueryCallback callback) {
@@ -99,7 +89,7 @@ public class DeleteSavedGame extends CefMessageRouterHandlerAdapter {
 
 	// Windows sometimes holds a file a moment after it was last read (the save
 	// list has just unpacked it), so a failed delete is retried once.
-	private static void remove (final File save) throws IOException {
+	private void remove (final File save) throws IOException {
 		if (!save.canWrite() && !save.setWritable(true)) {
 			logger.warn("'%s' is read-only and could not be made writable.%n", save.getAbsolutePath());
 		}
@@ -121,10 +111,5 @@ public class DeleteSavedGame extends CefMessageRouterHandlerAdapter {
 
 	private static String error (final String message) {
 		return new JSONObject().put("error", message).toString();
-	}
-
-	@Override
-	public void onQueryCanceled (final CefBrowser browser, final long id) {
-		logger.error("Query #%d was cancelled.%n", id);
 	}
 }

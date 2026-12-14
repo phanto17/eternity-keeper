@@ -25,9 +25,7 @@ import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONStringer;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.save.SaveGameExtractor;
-
-import static uk.me.mantas.eternity.handlers.ListSavedGames.SaveInfoLister;
+import uk.me.mantas.eternity.environment.ExtractionProgress;
 
 public class CheckExtractionProgress extends CefMessageRouterHandlerAdapter {
 	private static final Logger logger = Logger.getLogger(CheckExtractionProgress.class);
@@ -40,30 +38,11 @@ public class CheckExtractionProgress extends CefMessageRouterHandlerAdapter {
 		, final boolean persistent
 		, final CefQueryCallback callback) {
 
-		final Environment environment = Environment.getInstance();
-		final SaveInfoLister lister = environment.state().currentSaveLister();
+		final double percentage = Environment.getInstance().state().saveListProgress()
+			.map(ExtractionProgress::percent)
+			.orElse(0d);
 
-		if (lister == null) {
-			callback.success(response(0d));
-			return true;
-		}
-
-		final SaveGameExtractor extractor = lister.extractor;
-		if (extractor == null) {
-			callback.success(response(0d));
-			return true;
-		}
-
-		final int total = extractor.totalFiles.get();
-		final int count = extractor.currentCount.get();
-		final double percentage = ((double) count / (double) total) * 100;
-
-		if (total < 1 || count < 1) {
-			callback.success(response(0d));
-		} else {
-			callback.success(response(percentage));
-		}
-
+		callback.success(response(Double.isFinite(percentage) && percentage > 0d ? percentage : 0d));
 		return true;
 	}
 

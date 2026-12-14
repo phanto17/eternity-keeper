@@ -21,18 +21,10 @@ package uk.me.mantas.eternity.save;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.json.JSONTokener;
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.Settings;
-import uk.me.mantas.eternity.environment.AppPaths;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -167,84 +159,38 @@ public class ItemCatalog {
 	}
 
 	private void load (final File catalogFile) {
-		try (final Reader reader = new BufferedReader(
-			new InputStreamReader(new FileInputStream(catalogFile), "UTF-8"))) {
-
-			final JSONObject json = new JSONObject(new JSONTokener(reader));
-			for (final String key : json.keySet()) {
-				final JSONObject item = json.optJSONObject(key);
-				if (item == null) {
-					continue;
-				}
-
-				localizable |= item.has("nameId");
-				entries.put(key.toLowerCase(), new Entry(
-					GameText.said(item, "name", "")
-					, item.optString("icon", "")
-					, item.optInt("maxStack", 1)
-					, item.optInt("quest", 0) != 0
-					, stringList(item.optJSONArray("slots"))
-					, item.optString("quality", "")
-					, item.optInt("filter", 0)
-					, stringList(item.optJSONArray("classes"))
-					, item.optString("path", "")
-					, item.optInt("value", 0)
-					, item.optInt("fullValueSell", 0) != 0));
-			}
-
-			logger.info("Loaded %d catalogued items.%n", entries.size());
-		} catch (final Exception e) {
-			logger.error(
-				"Unable to read item catalog '%s': %s%n"
-				, catalogFile.getAbsolutePath(), e.getMessage());
-		}
-	}
-
-	private static List<String> stringList (final JSONArray array) {
-		final List<String> values = new ArrayList<>();
-		if (array != null) {
-			for (int i = 0; i < array.length(); i++) {
-				values.add(array.getString(i));
-			}
+		final Optional<JSONObject> parsed = JsonCatalogFiles.readObject(catalogFile);
+		if (!parsed.isPresent()) {
+			return;
 		}
 
-		return Collections.unmodifiableList(values);
+		final JSONObject json = parsed.get();
+		for (final String key : json.keySet()) {
+			final JSONObject item = json.optJSONObject(key);
+			if (item == null) {
+				continue;
+			}
+
+			localizable |= item.has("nameId");
+			entries.put(key.toLowerCase(), new Entry(
+				GameText.said(item, "name", "")
+				, item.optString("icon", "")
+				, item.optInt("maxStack", 1)
+				, item.optInt("quest", 0) != 0
+				, JsonCatalogFiles.stringList(item.optJSONArray("slots"))
+				, item.optString("quality", "")
+				, item.optInt("filter", 0)
+				, JsonCatalogFiles.stringList(item.optJSONArray("classes"))
+				, item.optString("path", "")
+				, item.optInt("value", 0)
+				, item.optInt("fullValueSell", 0) != 0));
+		}
+
+		logger.info("Loaded %d catalogued items.%n", entries.size());
 	}
 
 	private static Optional<File> locateCatalogDirectory () {
-		return locateDataDirectory("catalog.json");
-	}
-
-	// The catalog is derived from the user's own game install, so it lives
-	// outside the app: in the data folder the extractor writes to, or one of
-	// the itemdata folders earlier builds used (AppPaths.gameDataCandidates).
-	// An explicit setting beats all of them. Shared with the other catalogs,
-	// which sit in the same directory.
-	static Optional<File> locateDataDirectory (final String requiredFile) {
-		final List<File> candidates = new ArrayList<>();
-
-		// Settings are mocked out in tests, so treat anything here as absent
-		// rather than letting it break opening a save.
-		try {
-			final String configured =
-				Settings.getInstance().json.optString("itemDataLocation", "");
-
-			if (configured != null && !configured.isEmpty()) {
-				candidates.add(new File(configured));
-			}
-		} catch (final Exception ignored) {
-			// No usable setting; fall through to the conventional locations.
-		}
-
-		candidates.addAll(AppPaths.forThisProcess().gameDataCandidates());
-
-		for (final File candidate : candidates) {
-			if (candidate != null && new File(candidate, requiredFile).isFile()) {
-				return Optional.of(candidate);
-			}
-		}
-
-		return Optional.empty();
+		return JsonCatalogFiles.locateDataDirectory("catalog.json");
 	}
 
 	/**
@@ -253,16 +199,7 @@ public class ItemCatalog {
 	 * {@code ring_preorder_gauns_pledge}.
 	 */
 	public static String keyOf (final String baseItem) {
-		if (baseItem == null || baseItem.isEmpty()) {
-			return "";
-		}
-
-		final String fileName = baseItem.substring(baseItem.lastIndexOf('/') + 1);
-		final String withoutExtension = fileName.endsWith(".prefab")
-			? fileName.substring(0, fileName.length() - ".prefab".length())
-			: fileName;
-
-		return withoutExtension.toLowerCase();
+		return JsonCatalogFiles.prefabKey(baseItem);
 	}
 
 	public Optional<Entry> lookup (final String baseItem) {

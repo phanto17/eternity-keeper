@@ -19,6 +19,7 @@
 
 package uk.me.mantas.eternity.handlers;
 
+import org.cef.callback.CefQueryCallback;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import uk.me.mantas.eternity.environment.Environment;
@@ -39,12 +40,20 @@ import java.util.Optional;
  * ({@code browseItems} with {@code iconKeys}) for the store on screen, since
  * all of them at once would be megabytes through one reply.
  *
- * <p>Read-only, so it runs on the ordinary workers like the catalog
- * browsers, and like them it always answers.
+ * <p>Reads the live working copy, so it serializes on {@link Lane#MUTATION}
+ * behind any in-flight Apply or save open.
  */
-public class GetVendors extends CatalogQuery {
+public class GetVendors extends BridgeHandler {
+	public GetVendors () {
+		super(Lane.MUTATION);
+	}
+
 	@Override
-	protected JSONObject answer (final JSONObject request) {
+	protected void handle (final String request, final CefQueryCallback callback) {
+		respondJson(request, callback, this::readVendors);
+	}
+
+	private JSONObject readVendors (final JSONObject request) {
 		final File save = Environment.getInstance().state().workingSave().forReading(
 			new File(request.getString("oldSave")), request.optBoolean("savedYet", false));
 
@@ -76,7 +85,7 @@ public class GetVendors extends CatalogQuery {
 
 		return new JSONObject()
 			.put("vendors", vendors)
-			.put("unreadable", array(result.unreadable))
+			.put("unreadable", new JSONArray(result.unreadable))
 			.put("catalog", catalog.size() > 0);
 	}
 

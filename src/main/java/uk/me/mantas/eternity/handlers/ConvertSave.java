@@ -19,13 +19,9 @@
 
 package uk.me.mantas.eternity.handlers;
 
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONException;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.save.SaveConverter;
 import uk.me.mantas.eternity.save.SaveConverter.Format;
 
@@ -41,25 +37,16 @@ import java.io.IOException;
  * is and where a converted copy would go, which is what the dialog needs to
  * explain itself before the user commits to anything.
  */
-public class ConvertSave extends CefMessageRouterHandlerAdapter {
-	private static final Logger logger = Logger.getLogger(ConvertSave.class);
+public class ConvertSave extends BridgeHandler {
 	private static final String CONVERTED_FOLDER = "converted";
 
-	@Override
-	public boolean onQuery (
-		final CefBrowser browser
-		, final long id
-		, final String request
-		, final boolean persistent
-		, final CefQueryCallback callback) {
-
-		Environment.getInstance().mutationWorker().execute(Answered.to(callback, () -> convert(request, callback)));
-		return true;
+	public ConvertSave () {
+		super(Lane.MUTATION);
 	}
 
 	@Override
-	public void onQueryCanceled (final CefBrowser browser, final long id) {
-		logger.error("Query #%d cancelled.%n", id);
+	protected void handle (final String request, final CefQueryCallback callback) {
+		convert(request, callback);
 	}
 
 	private void convert (final String request, final CefQueryCallback callback) {

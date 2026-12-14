@@ -19,62 +19,59 @@
 
 package uk.me.mantas.eternity.handlers;
 
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONException;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
-import uk.me.mantas.eternity.save.GameText;
+import uk.me.mantas.eternity.save.GameCatalogs;
 
 import java.util.Iterator;
 
-public class SaveSettings extends CefMessageRouterHandlerAdapter {
-	private static final Logger logger = Logger.getLogger(SaveSettings.class);
+public class SaveSettings extends BridgeHandler {
+	public SaveSettings () {
+		super(Lane.WORKER);
+	}
 
 	@Override
-	public boolean onQuery (
-		CefBrowser browser
-		, long id
-		, String request
-		, boolean persistent
-		, CefQueryCallback callback) {
-
-		// Consider running this in a separate thread if it takes too long.
+	protected void handle (final String request, final CefQueryCallback callback) {
+		final JSONObject json;
 		try {
-			JSONObject settings = Settings.getInstance().json;
-			JSONObject json = new JSONObject(request);
-			Iterator<String> keys = json.keys();
-
-			// The game's names are read once and kept: out of the install, in
-			// one language. Another install, language or game-data folder means
-			// reading them again; any other setting leaves them be.
-			final boolean namesChange =
-				changes(settings, json, "language")
-				|| changes(settings, json, "gameLocation")
-				|| changes(settings, json, "itemDataLocation");
-
-			while (keys.hasNext()) {
-				String key = keys.next();
-				settings.put(key, json.get(key));
-			}
-
-			Settings.getInstance().save();
-
-			if (namesChange) {
-				GameText.startAgain();
-			}
-		} catch (JSONException e) {
+			json = new JSONObject(request);
+		} catch (final JSONException e) {
 			logger.error(
 				"Unable to read JSON-formatted settings data from client: %s%n"
 				, e.getMessage());
 			callback.failure(-1, "Unable to read settings JSON.");
-			return true;
+			return;
+		}
+
+		final boolean namesChange;
+		final Settings store = Settings.getInstance();
+		synchronized (store) {
+			final JSONObject settings = store.json;
+
+			// The game's names are read once and kept: out of the install, in
+			// one language. Another install, language or game-data folder means
+			// reading them again; any other setting leaves them be.
+			namesChange =
+				changes(settings, json, "language")
+				|| changes(settings, json, "gameLocation")
+				|| changes(settings, json, "itemDataLocation");
+
+			final Iterator<String> keys = json.keys();
+			while (keys.hasNext()) {
+				final String key = keys.next();
+				settings.put(key, json.get(key));
+			}
+
+			store.save();
+		}
+
+		if (namesChange) {
+			GameCatalogs.resetAll();
 		}
 
 		callback.success("");
-		return true;
 	}
 
 	private static boolean changes (
@@ -82,10 +79,5 @@ public class SaveSettings extends CefMessageRouterHandlerAdapter {
 
 		return request.has(key)
 			&& !String.valueOf(request.get(key)).equals(settings.optString(key, ""));
-	}
-
-	@Override
-	public void onQueryCanceled (CefBrowser browser, long id) {
-		logger.error("Query #%d was cancelled.%n", id);
 	}
 }

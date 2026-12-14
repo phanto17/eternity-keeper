@@ -129,13 +129,13 @@ final class SaveMutation {
 			}
 		}
 
-		final SavedGameOpener opener = new SavedGameOpener(save.getAbsolutePath(), callback);
+		final SavedGameOpener opener = new SavedGameOpener(save.getAbsolutePath());
 		if (step > 0) {
 			opener.with("historyStep", step);
 		}
 
 		try {
-			opener.reopen();
+			callback.success(opener.open().toString());
 		} catch (final SavedGameOpener.Unreadable e) {
 			logger.error("Reading %s back after editing it failed: %s%n", save.getAbsolutePath(), e.getMessage());
 			takeBack(history, save, step);

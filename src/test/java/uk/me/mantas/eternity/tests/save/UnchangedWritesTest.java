@@ -26,9 +26,8 @@ import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.factory.PacketDeserializerFactory;
-import uk.me.mantas.eternity.factory.SharpSerializerFactory;
 import uk.me.mantas.eternity.game.GenericAbility.AbilityType;
+import uk.me.mantas.eternity.handlers.SaveWriteRequestAdapter;
 import uk.me.mantas.eternity.save.AbilityManager;
 import uk.me.mantas.eternity.save.AchievementsEnabler;
 import uk.me.mantas.eternity.save.ChangesSaver;
@@ -243,8 +242,6 @@ public class UnchangedWritesTest extends TestHarness {
 		FileUtils.writeStringToFile(settings, "{}");
 		when(environment.directory().settingsFile()).thenReturn(settings);
 		when(environment.directory().working()).thenReturn(working);
-		when(environment.factory().packetDeserializer()).thenReturn(new PacketDeserializerFactory());
-		when(environment.factory().sharpSerializer()).thenReturn(new SharpSerializerFactory());
 
 		final Settings mockSettings = mockSettings();
 		final JSONObject json = mock(JSONObject.class);
@@ -281,7 +278,7 @@ public class UnchangedWritesTest extends TestHarness {
 						.put("GlobalVariables", new JSONObject()
 							.put("nDuranceQuestState", value("3"))))));
 
-		final File written = new ChangesSaver(request).saveChanges();
+		final File written = new ChangesSaver(new SaveWriteRequestAdapter().parse(request)).saveChanges();
 		check("saveWritesMoneySuppliesHealNameAndGlobals", written, known);
 	}
 

@@ -32,6 +32,7 @@ import uk.me.mantas.eternity.save.VendorStock.Vendor;
 import uk.me.mantas.eternity.serializer.CSharpCollection;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
+import uk.me.mantas.eternity.serializer.SharpSerializer;
 import uk.me.mantas.eternity.serializer.TypePair;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
@@ -359,6 +360,44 @@ public class VendorManagerTest extends TestHarness {
 		final Vendor artificer = vendor(save, ARTIFICER_HALL, STORE_ARTIFICER);
 		assertEquals(1, artificer.items.size());
 		assertEquals(TRAP_FLAMES, artificer.items.get(0).guid);
+	}
+
+	@Test
+	public void multiAreaWriteFailureOnSecondFileLeavesFirstAreaUntouched () throws Exception {
+		final File save = setupSave(getClass());
+		final byte[] hallBefore = FileUtils.readFileToByteArray(new File(save, ARTIFICER_HALL));
+		final byte[] chapelBefore = FileUtils.readFileToByteArray(new File(save, CHAPEL));
+
+		SharpSerializer.setDefaultFactory(path -> {
+			if (new File(path).getName().startsWith(CHAPEL + ".")) {
+				return new SharpSerializer(path) {
+					@Override
+					public void serializeAll (final Property count, final List<Property> packets)
+						throws IOException {
+
+						throw new IOException("simulated failure writing " + CHAPEL);
+					}
+				};
+			}
+			return new SharpSerializer(path);
+		});
+
+		try {
+			new VendorManager(save).apply(Arrays.asList(
+				removal(ARTIFICER_HALL, STORE_ARTIFICER, at(0, TRAP_ARROW))
+				, removal(CHAPEL, CHAPEL_PRIEST, at(0, "dc9bd0e1-e804-4bd6-a89a-7a4ccb9fe381"))));
+			fail("expected IOException");
+		} catch (final IOException expected) {
+			assertTrue(expected.getMessage().contains(CHAPEL));
+		} finally {
+			SharpSerializer.resetDefaultFactory();
+		}
+
+		assertArrayEquals(hallBefore, FileUtils.readFileToByteArray(new File(save, ARTIFICER_HALL)));
+		assertArrayEquals(chapelBefore, FileUtils.readFileToByteArray(new File(save, CHAPEL)));
+		final String[] leftovers = save.list((d, name) ->
+			name.endsWith(".writing") || name.endsWith(".rollback"));
+		assertTrue("no staging leftovers", leftovers == null || leftovers.length == 0);
 	}
 
 	private static CollectionProperty storeList (

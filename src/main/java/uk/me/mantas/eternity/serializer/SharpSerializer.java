@@ -55,6 +55,26 @@ import static java.util.Map.Entry;
 public class SharpSerializer {
 	private static final Logger logger = Logger.getLogger(SharpSerializer.class);
 
+	/** Seam allowing serializer unit tests to substitute a mock {@link SharpSerializer}. */
+	@FunctionalInterface
+	public interface Factory {
+		SharpSerializer open (String filename) throws FileNotFoundException;
+	}
+
+	private static volatile Factory defaultFactory = SharpSerializer::new;
+
+	public static SharpSerializer open (final String filename) throws FileNotFoundException {
+		return defaultFactory.open(filename);
+	}
+
+	public static void setDefaultFactory (final Factory factory) {
+		defaultFactory = factory == null ? SharpSerializer::new : factory;
+	}
+
+	public static void resetDefaultFactory () {
+		defaultFactory = SharpSerializer::new;
+	}
+
 	public static final Map<String, Class> typeMap = TypeMap.map;
 	private static final Map<Class<?>, Optional<Method>> ADD_METHOD_CACHE =
 		new ConcurrentHashMap<>();

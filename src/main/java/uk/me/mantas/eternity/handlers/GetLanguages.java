@@ -19,14 +19,10 @@
 
 package uk.me.mantas.eternity.handlers;
 
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
-import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.environment.GameLanguage;
 import uk.me.mantas.eternity.environment.GameLanguage.Language;
 import uk.me.mantas.eternity.save.ItemCatalog;
@@ -46,21 +42,14 @@ import java.util.Optional;
  * all ({@code localizable}): data read before the catalogs kept where each
  * name came from can only be English, until it is read again.
  */
-public class GetLanguages extends CefMessageRouterHandlerAdapter {
-	private static final Logger logger = Logger.getLogger(GetLanguages.class);
+public class GetLanguages extends BridgeHandler {
+	public GetLanguages () {
+		super(Lane.WORKER);
+	}
 
 	@Override
-	public boolean onQuery (
-		final CefBrowser browser
-		, final long id
-		, final String request
-		, final boolean persistent
-		, final CefQueryCallback callback) {
-
-		Environment.getInstance().workers().execute(Answered.to(callback, () ->
-			callback.success(describe().toString())));
-
-		return true;
+	protected void handle (final String request, final CefQueryCallback callback) {
+		callback.success(describe().toString());
 	}
 
 	static JSONObject describe () {
@@ -94,10 +83,5 @@ public class GetLanguages extends CefMessageRouterHandlerAdapter {
 			.put("shown", GameLanguage.choose(chosen, available, gameSetting))
 			.put("catalogued", items.size() > 0)
 			.put("localizable", items.localizable());
-	}
-
-	@Override
-	public void onQueryCanceled (final CefBrowser browser, final long id) {
-		logger.error("Query #%d cancelled.%n", id);
 	}
 }

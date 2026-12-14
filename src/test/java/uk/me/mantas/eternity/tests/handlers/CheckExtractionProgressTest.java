@@ -53,9 +53,9 @@ public class CheckExtractionProgressTest extends TestHarness {
 		Environment environment = Environment.getInstance();
 		CefBrowser mockBrowser = mock(CefBrowser.class);
 		CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		SaveInfoLister mockLister = mock(SaveInfoLister.class);
+		SaveInfoLister lister = new SaveInfoLister("404", mockCallback);
 
-		environment.state().currentSaveLister(mockLister);
+		environment.state().saveListProgress(lister::progressPercent);
 		CheckExtractionProgress cls = new CheckExtractionProgress();
 		cls.onQuery(mockBrowser, 0, "true", false, mockCallback);
 
@@ -67,12 +67,12 @@ public class CheckExtractionProgressTest extends TestHarness {
 		final Environment environment = Environment.getInstance();
 		final CefBrowser mockBrowser = mock(CefBrowser.class);
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final SaveInfoLister mockLister = mock(SaveInfoLister.class);
+		final SaveInfoLister lister = new SaveInfoLister("404", mockCallback);
 		final SaveGameExtractor extractor = new SaveGameExtractor("", null);
 		final ExposedClass exposedExtractor = expose(extractor);
 
-		environment.state().currentSaveLister(mockLister);
-		mockLister.extractor = extractor;
+		lister.extractor = extractor;
+		environment.state().saveListProgress(lister::progressPercent);
 		exposedExtractor.set("currentCount", new AtomicInteger(1));
 		exposedExtractor.set("totalFiles", new AtomicInteger(0));
 
@@ -87,12 +87,12 @@ public class CheckExtractionProgressTest extends TestHarness {
 		final Environment environment = Environment.getInstance();
 		final CefBrowser mockBrowser = mock(CefBrowser.class);
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final SaveInfoLister mockLister = mock(SaveInfoLister.class);
+		final SaveInfoLister lister = new SaveInfoLister("404", mockCallback);
 		final SaveGameExtractor extractor = new SaveGameExtractor("", null);
 		final ExposedClass exposedExtractor = expose(extractor);
 
-		environment.state().currentSaveLister(mockLister);
-		mockLister.extractor = extractor;
+		lister.extractor = extractor;
+		environment.state().saveListProgress(lister::progressPercent);
 		exposedExtractor.set("currentCount", new AtomicInteger(1));
 		exposedExtractor.set("totalFiles", new AtomicInteger(3));
 

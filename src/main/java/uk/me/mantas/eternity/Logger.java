@@ -19,94 +19,57 @@
 package uk.me.mantas.eternity;
 
 import org.slf4j.LoggerFactory;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 
+/**
+ * Thin printf-style SLF4J facade preserving the editor's log format without
+ * allocating a stack trace on every log call.
+ */
 public class Logger {
-	private final Class cls;
+	private final String displayClassName;
 	private final org.slf4j.Logger slfLogger;
 
-	private Logger(final Class cls) {
-		this.cls = cls;
-		slfLogger = LoggerFactory.getLogger(cls);
+	private Logger (final Class<?> cls) {
+		final String padded = String.format("%-20s", cls.getSimpleName());
+		this.displayClassName = padded.length() > 20 ? padded.substring(0, 20) : padded;
+		this.slfLogger = LoggerFactory.getLogger(cls);
 	}
 
-	public void info(final String format, final Object... varargs) {
-		log("INFO   ", null, format, varargs);
-	}
-
-	public void warn(final String format, final Object... varargs) {
-		log("WARN   ", null, format, varargs);
-	}
-
-	public void error(final String format, final Object... varargs) {
-		log("ERROR  ", null, format, varargs);
-	}
-
-	public void error(final Throwable t, final String format, final Object... varargs) {
-		log("ERROR  ", t, format, varargs);
-	}
-
-	private void log(final String level, final Throwable t, final String format, final Object... varargs) {
-		final String className = cls.getSimpleName();
-		final int lineNumber = t != null ? getExceptionLineNumber(t) : getCallerLineNumber();
-
-		String displayClassName = String.format("%-20s", className);
-		if (displayClassName.length() > 20) {
-			displayClassName = displayClassName.substring(0, 20);
+	public void info (final String format, final Object... varargs) {
+		if (slfLogger.isInfoEnabled()) {
+			slfLogger.info(formatLine("INFO ", format, varargs));
 		}
+	}
 
-		final String displayLineNumber = String.format("%-4d", lineNumber);
+	public void warn (final String format, final Object... varargs) {
+		if (slfLogger.isWarnEnabled()) {
+			slfLogger.warn(formatLine("WARN ", format, varargs));
+		}
+	}
+
+	public void error (final String format, final Object... varargs) {
+		if (slfLogger.isErrorEnabled()) {
+			slfLogger.error(formatLine("ERROR", format, varargs));
+		}
+	}
+
+	public void error (final Throwable t, final String format, final Object... varargs) {
+		if (slfLogger.isErrorEnabled()) {
+			slfLogger.error(formatLine("ERROR", format, varargs), t);
+		}
+	}
+
+	private String formatLine (final String level, final String format, final Object... varargs) {
 		final String message = String.format(format, varargs);
-
-		StringBuilder sb = new StringBuilder();
-		sb.append(displayClassName).append(" ").append(displayLineNumber).append(" ").append(level).append(" ")
-				.append(message);
-
-		if (t != null) {
-			sb.append("\nException Details: ").append(t.toString());
-			StringWriter sw = new StringWriter();
-			t.printStackTrace(new PrintWriter(sw));
-			sb.append("\nStack Trace:\n").append(sw.toString());
+		final StringBuilder sb = new StringBuilder(displayClassName.length() + message.length() + 12);
+		sb.append(displayClassName).append(' ').append(level).append("  ").append(message);
+		if (!message.endsWith("\n")) {
+			sb.append(System.lineSeparator());
 		}
 
-		final String fullMessage = sb.toString();
-
-		switch (level.trim()) {
-			case "INFO":
-				slfLogger.info(fullMessage);
-				break;
-			case "WARN":
-				slfLogger.warn(fullMessage);
-				break;
-			case "ERROR":
-				slfLogger.error(fullMessage);
-				break;
-			default:
-				slfLogger.error(fullMessage);
-		}
+		return sb.toString();
 	}
 
-	private int getCallerLineNumber() {
-		final StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
-		for (int i = 1; i < stackTrace.length; i++) {
-			if (!stackTrace[i].getClassName().equals(Logger.class.getName()) &&
-					!stackTrace[i].getMethodName().equals("log")) {
-				return stackTrace[i].getLineNumber();
-			}
-		}
-		return 0;
-	}
-
-	private int getExceptionLineNumber(Throwable t) {
-		StackTraceElement[] st = t.getStackTrace();
-		if (st != null && st.length > 0) {
-			return st[0].getLineNumber();
-		}
-		return 0;
-	}
-
-	public static Logger getLogger(final Class cls) {
+	public static Logger getLogger (final Class<?> cls) {
 		return new Logger(cls);
 	}
 }

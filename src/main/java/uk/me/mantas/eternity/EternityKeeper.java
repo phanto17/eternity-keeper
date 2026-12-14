@@ -32,6 +32,7 @@ import uk.me.mantas.eternity.environment.AppPaths;
 import uk.me.mantas.eternity.environment.AppVersion;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.environment.TempSweep;
+import uk.me.mantas.eternity.handlers.GameData;
 
 import javax.swing.*;
 import java.awt.*;
@@ -155,6 +156,7 @@ public class EternityKeeper extends JFrame {
 		// We set up various environment properties and dependency injections
 		// here in order to make it easier to test classes later.
 		Environment.initialise();
+		GameData.wireCatalogReset();
 		final AppPaths paths = Environment.getInstance().directory().paths();
 		try {
 			paths.adoptLegacySettings();

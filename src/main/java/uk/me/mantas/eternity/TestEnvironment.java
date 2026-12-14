@@ -19,83 +19,110 @@
 package uk.me.mantas.eternity;
 
 import org.apache.commons.io.FileUtils;
-import se.softhouse.jargo.Argument;
-import se.softhouse.jargo.ArgumentException;
-import se.softhouse.jargo.CommandLineParser;
-import se.softhouse.jargo.ParsedArguments;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
-
-import static com.google.common.collect.Range.atLeast;
-import static se.softhouse.jargo.Arguments.*;
+import java.util.List;
 
 public class TestEnvironment {
-	private static final class Args {
-		private static final int DEFAULT_NUM_SAVES = 3;
-		private static final String DEFAULT_WORKSPACE = "EK_TEST_ENV";
+	private static final int DEFAULT_NUM_SAVES = 3;
+	private static final String DEFAULT_WORKSPACE = "EK_TEST_ENV";
 
-		private static final Argument<?> helpArgument = helpArgument("-h", "--help");
-		private static final Argument<File> gameLocation =
-			fileArgument()
-				.required()
-				.metaDescription("<game location>")
-				.description("Your Pillars of Eternity install location.")
-				.build();
-		private static final Argument<File> saveLocation =
-			fileArgument()
-				.required()
-				.metaDescription("<save location>")
-				.description("Your save game location.")
-				.build();
-		private static final Argument<Integer> numSaves =
-			integerArgument("-n", "--num-saves")
-				.defaultValue(DEFAULT_NUM_SAVES)
-				.description("The maximum number of saves to copy from your "
-					+ "save directory to the test environment.")
-				.limitTo(atLeast(1))
-				.build();
-		private static final Argument<String> workspace =
-			stringArgument("-w", "--workspace")
-				.defaultValue(DEFAULT_WORKSPACE)
-				.description("The name of the directory to create as the test environment. "
-					+ "This will get cleaned on every run of this script so change it if you "
-					+ "want to preserve a previous environment.")
-				.build();
+	private static final String USAGE =
+		"Usage: TestEnvironment <game location> <save location> [-n|--num-saves N] [-w|--workspace NAME]";
+
+	/** Parsed CLI options for {@link TestEnvironment}. */
+	public static final class Options {
+		public final File gameLocation;
+		public final File saveLocation;
+		public final int numSaves;
+		public final String workspace;
+		public final boolean help;
+
+		Options (
+			final File gameLocation
+			, final File saveLocation
+			, final int numSaves
+			, final String workspace
+			, final boolean help) {
+
+			this.gameLocation = gameLocation;
+			this.saveLocation = saveLocation;
+			this.numSaves = numSaves;
+			this.workspace = workspace;
+			this.help = help;
+		}
+	}
+
+	public static Options parseArgs (final String[] args) {
+		final List<String> positional = new ArrayList<>();
+		int numSaves = DEFAULT_NUM_SAVES;
+		String workspace = DEFAULT_WORKSPACE;
+
+		for (int i = 0; i < args.length; i++) {
+			final String arg = args[i];
+			if ("-h".equals(arg) || "--help".equals(arg)) {
+				return new Options(null, null, numSaves, workspace, true);
+			} else if ("-n".equals(arg) || "--num-saves".equals(arg)) {
+				if (i + 1 >= args.length) {
+					throw new IllegalArgumentException("Missing value for " + arg + ".\n" + USAGE);
+				}
+
+				try {
+					numSaves = Integer.parseInt(args[++i]);
+				} catch (final NumberFormatException e) {
+					throw new IllegalArgumentException("Invalid integer for " + arg + ": " + args[i]);
+				}
+
+				if (numSaves < 1) {
+					throw new IllegalArgumentException(arg + " must be at least 1.");
+				}
+			} else if ("-w".equals(arg) || "--workspace".equals(arg)) {
+				if (i + 1 >= args.length) {
+					throw new IllegalArgumentException("Missing value for " + arg + ".\n" + USAGE);
+				}
+
+				workspace = args[++i];
+			} else if (arg.startsWith("-")) {
+				throw new IllegalArgumentException("Unknown option: " + arg + "\n" + USAGE);
+			} else {
+				positional.add(arg);
+			}
+		}
+
+		if (positional.size() != 2) {
+			throw new IllegalArgumentException(
+				"Expected <game location> and <save location>.\n" + USAGE);
+		}
+
+		return new Options(
+			new File(positional.get(0)), new File(positional.get(1)), numSaves, workspace, false);
 	}
 
 	public static void main (final String[] args) {
 		try {
-			final ParsedArguments arguments =
-				CommandLineParser
-					.withArguments(
-						Args.gameLocation
-						, Args.saveLocation
-						, Args.numSaves
-						, Args.workspace)
-					.andArguments(Args.helpArgument)
-					.parse(args);
+			final Options options = parseArgs(args);
+			if (options.help) {
+				System.out.println(USAGE);
+				return;
+			}
 
-			new TestEnvironment(arguments);
-		} catch (final ArgumentException e) {
-			System.out.printf("%s%n", e.getMessageAndUsage());
+			new TestEnvironment(options);
+		} catch (final IllegalArgumentException e) {
+			System.err.printf("%s%n", e.getMessage());
 			System.exit(1);
 		}
 	}
 
-	public TestEnvironment (final ParsedArguments args) {
-		final File gameLocation = args.get(Args.gameLocation);
-		final File saveLocation = args.get(Args.saveLocation);
-		final Integer numSaves = args.get(Args.numSaves);
-		final String workspacePrefix = args.get(Args.workspace);
-
-		assert gameLocation != null
-			&& saveLocation != null
-			&& numSaves != null
-			&& workspacePrefix != null;
+	public TestEnvironment (final Options options) {
+		final File gameLocation = options.gameLocation;
+		final File saveLocation = options.saveLocation;
+		final int numSaves = options.numSaves;
+		final String workspacePrefix = options.workspace;
 
 		final File workspace = new File(System.getProperty("java.io.tmpdir"), workspacePrefix);
 
@@ -178,21 +205,20 @@ public class TestEnvironment {
 
 		System.out.printf("Copying saves...%n");
 
-		final File[] saveGames = saveLocation.listFiles((dir, name) -> {
-			return name.endsWith(".savegame");
-		});
-
-		Arrays.stream(saveGames).limit(numSaves).forEach(f -> {
-			try {
-				FileUtils.copyFileToDirectory(f, saveWorkspace);
-			} catch (final IOException e) {
-				System.err.printf(
-					"Unable to copy '%s' to '%s': %s%n"
-					, f.getAbsolutePath()
-					, saveWorkspace.getAbsolutePath()
-					, e.getMessage());
-			}
-		});
+		final File[] saveGames = saveLocation.listFiles((dir, name) -> name.endsWith(".savegame"));
+		if (saveGames != null) {
+			Arrays.stream(saveGames).limit(numSaves).forEach(f -> {
+				try {
+					FileUtils.copyFileToDirectory(f, saveWorkspace);
+				} catch (final IOException e) {
+					System.err.printf(
+						"Unable to copy '%s' to '%s': %s%n"
+						, f.getAbsolutePath()
+						, saveWorkspace.getAbsolutePath()
+						, e.getMessage());
+				}
+			});
+		}
 
 		final Settings settings = Settings.getInstance();
 		settings.json.put("gameLocation", gameWorkspace.getAbsolutePath());

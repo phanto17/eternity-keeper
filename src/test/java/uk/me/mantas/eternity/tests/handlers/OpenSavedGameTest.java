@@ -50,7 +50,7 @@ public class OpenSavedGameTest extends TestHarness {
 		OpenSavedGame cls = new OpenSavedGame();
 
 		cls.onQuery(mockBrowser, 0, "404", false, mockCallback);
-		verify(mockCallback).success("{\"error\":\"NOT_EXISTS\"}");
+		verify(mockCallback, timeout(10000)).success("{\"error\":\"NOT_EXISTS\"}");
 	}
 
 	@Test
@@ -58,15 +58,15 @@ public class OpenSavedGameTest extends TestHarness {
 		Environment mockEnvironment = mockEnvironment();
 		CefBrowser mockBrowser = mock(CefBrowser.class);
 		CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		ExecutorService mockWorkers = mock(ExecutorService.class);
+		ExecutorService mockMutation = mock(ExecutorService.class);
 		OpenSavedGame cls = new OpenSavedGame();
 
-		when(mockEnvironment.workers()).thenReturn(mockWorkers);
+		when(mockEnvironment.mutationWorker()).thenReturn(mockMutation);
 
 		File tmp = File.createTempFile(PREFIX, "OpenSavedGameTest");
 		cls.onQuery(mockBrowser, 0, tmp.getAbsolutePath(), false, mockCallback);
 
-		verify(mockWorkers).execute(anyObject());
+		verify(mockMutation).execute(anyObject());
 	}
 
 	@Test

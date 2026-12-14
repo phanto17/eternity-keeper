@@ -26,6 +26,7 @@ import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
+import uk.me.mantas.eternity.serializer.SaveTransaction;
 import uk.me.mantas.eternity.serializer.ShortReadException;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
 
@@ -155,18 +156,13 @@ public class VendorManager {
 			planned.put(file, read.get());
 		}
 
-		// Every file checked before any is written, so a refusal leaves them
-		// all as they were rather than half the edit in place.
-		for (final DeserializedPackets packets : planned.values()) {
-			try {
-				packets.checkWritable();
-			} catch (final WriteRefusedException e) {
-				return refuse(e.getMessage());
-			}
-		}
-
-		for (final Map.Entry<File, DeserializedPackets> entry : planned.entrySet()) {
-			entry.getValue().replace(entry.getKey());
+		// Every file is validated, staged, snapshotted, and moved as one
+		// all-or-nothing transaction so a refusal or write failure never leaves
+		// half the edit in place.
+		try {
+			SaveTransaction.replaceAll(planned);
+		} catch (final WriteRefusedException e) {
+			return refuse(e.getMessage());
 		}
 
 		return true;
@@ -175,7 +171,7 @@ public class VendorManager {
 	/** Takes one vendor's items out of its two lists, remembering their GUIDs. */
 	private boolean take (
 		final SaveModel save, final String file, final Removal removal
-		, final Set<String> taken) throws WriteRefusedException {
+		, final Set<String> taken) {
 
 		final Optional<SaveObject> vendor = removal.vendor == null
 			? Optional.empty()
@@ -209,12 +205,12 @@ public class VendorManager {
 			places.put(entry.index, entry.guid);
 		}
 
-		for (final Map.Entry<Integer, String> place : places.entrySet()) {
-			stock.get().remove(place.getKey());
-			taken.add(place.getValue().toLowerCase());
-		}
-
 		try {
+			for (final Map.Entry<Integer, String> place : places.entrySet()) {
+				stock.get().remove(place.getKey());
+				taken.add(place.getValue().toLowerCase());
+			}
+
 			stock.get().renumberSlots();
 		} catch (final WriteRefusedException e) {
 			return refuse(name + "'s stock has an entry in an unexpected shape.");

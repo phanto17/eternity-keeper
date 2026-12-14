@@ -19,7 +19,6 @@
 package uk.me.mantas.eternity.serializer;
 
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.serializer.properties.Property;
 import uk.me.mantas.eternity.serializer.properties.ReferenceTargetProperty;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
@@ -47,8 +46,7 @@ public class PacketDeserializer {
 
 	public PacketDeserializer (final File file) throws FileNotFoundException {
 		this.file = file;
-		deserializer =
-			Environment.getInstance().factory().sharpSerializer().forFile(file.getAbsolutePath());
+		deserializer = SharpSerializer.open(file.getAbsolutePath());
 	}
 
 	public PacketDeserializer (final String filename) throws FileNotFoundException {

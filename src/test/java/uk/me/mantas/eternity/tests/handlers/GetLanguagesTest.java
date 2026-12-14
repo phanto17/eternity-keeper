@@ -86,8 +86,10 @@ public class GetLanguagesTest extends TestHarness {
 	}
 
 	private static void save (final String request) {
+		final CefQueryCallback callback = mock(CefQueryCallback.class);
 		new SaveSettings().onQuery(
-			mock(CefBrowser.class), 0, request, false, mock(CefQueryCallback.class));
+			mock(CefBrowser.class), 0, request, false, callback);
+		verify(callback, timeout(5000)).success("");
 	}
 
 	@Test

@@ -21,18 +21,16 @@ package uk.me.mantas.eternity.save;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.primitives.UnsignedInteger;
 import org.apache.commons.io.FileUtils;
-import org.cef.callback.CefQueryCallback;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.factory.PacketDeserializerFactory;
 import uk.me.mantas.eternity.game.*;
-import uk.me.mantas.eternity.handlers.OpenSavedGame;
 import uk.me.mantas.eternity.serializer.CSharpCollection;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
+import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.PacketInvariants;
 import uk.me.mantas.eternity.serializer.properties.Property;
 
@@ -48,7 +46,13 @@ import java.util.stream.Collectors;
 import static java.util.Map.Entry;
 import static uk.me.mantas.eternity.EKUtils.*;
 
-public class SavedGameOpener implements Runnable {
+public class SavedGameOpener {
+	/** Seam for reading {@code MobileObjects.save} (injectable for tests). */
+	@FunctionalInterface
+	public interface PacketReader {
+		Optional<DeserializedPackets> read (File mobileObjectsFile) throws FileNotFoundException;
+	}
+
 	// Stronghold scalars the editor exposes. Prestige and Security are plain
 	// persisted numbers the game only ever adjusts at the moment an upgrade is
 	// built or a hireling is taken on, never recomputed from the lists.
@@ -62,8 +66,7 @@ public class SavedGameOpener implements Runnable {
 
 	private static final Logger logger = Logger.getLogger(SavedGameOpener.class);
 	private final String saveGameLocation;
-	private final CefQueryCallback callback;
-	private final PacketDeserializerFactory packetDeserializer;
+	private final PacketReader packetReader;
 
 	private static final Set<String> SUPPORTED_CLASS_NAMES = ImmutableSet.copyOf(new String[] {
 			"int", "Integer", "float", "Float", "double", "Double", "boolean", "Boolean", "String", "UnsignedInteger"
@@ -71,10 +74,13 @@ public class SavedGameOpener implements Runnable {
 			// , "EternityTimeInterval"
 	});
 
-	public SavedGameOpener(final String saveGameLocation, final CefQueryCallback callback) {
+	public SavedGameOpener (final String saveGameLocation) {
+		this(saveGameLocation, file -> new PacketDeserializer(file).deserializeEvenIfShort());
+	}
+
+	public SavedGameOpener (final String saveGameLocation, final PacketReader packetReader) {
 		this.saveGameLocation = saveGameLocation;
-		this.callback = callback;
-		packetDeserializer = Environment.getInstance().factory().packetDeserializer();
+		this.packetReader = Objects.requireNonNull(packetReader, "packetReader");
 	}
 
 	// What a handler adds about how the save came to be as it is: an Apply's
@@ -99,6 +105,11 @@ public class SavedGameOpener implements Runnable {
 			this.missing = missing;
 		}
 
+		/** Whether {@code MobileObjects.save} did not exist at all. */
+		public boolean isMissing () {
+			return missing;
+		}
+
 		/** What a writer tells the page: the edit is not in the save. */
 		public String takenBack () {
 			return "The change was written, but the save could not be read back afterwards ("
@@ -106,24 +117,12 @@ public class SavedGameOpener implements Runnable {
 		}
 	}
 
-	@Override
-	public void run() {
-		try {
-			reopen();
-		} catch (final Unreadable e) {
-			if (e.missing) {
-				OpenSavedGame.notExists(callback);
-			} else {
-				OpenSavedGame.deserializationError(callback);
-			}
-		}
-	}
-
 	/**
-	 * Reads the save and hands it back. A save that cannot be read is thrown,
-	 * not answered: after a write, the writer must take its edit back first.
+	 * Reads the save and builds its JSON snapshot. A save that cannot be read
+	 * throws {@link Unreadable}, so a caller after a write can roll back before
+	 * answering the page.
 	 */
-	public void reopen() throws Unreadable {
+	public JSONObject open () throws Unreadable {
 		final File savedgame = new File(saveGameLocation);
 		final File mobileObjectsFile = new File(savedgame, "MobileObjects.save");
 
@@ -149,7 +148,7 @@ public class SavedGameOpener implements Runnable {
 		final JSONArray grimoires = extractGrimoires(gameObjects);
 		final JSONObject validation = validate(read);
 
-		sendJSON(currency, campingSupplies, globals, characters, deadCompanions, inventory
+		return buildJSON(currency, campingSupplies, globals, characters, deadCompanions, inventory
 			, abilities, grimoires, validation);
 	}
 
@@ -1135,7 +1134,7 @@ public class SavedGameOpener implements Runnable {
 		return validation;
 	}
 
-	private void sendJSON(
+	private JSONObject buildJSON(
 			final float currency, final Optional<Integer> campingSupplies,
 			final Map<String, Property> globals,
 			final Map<String, Property> characters, final List<JSONObject> deadCompanions,
@@ -1168,7 +1167,7 @@ public class SavedGameOpener implements Runnable {
 		json.put("characters", charactersArray);
 		besides.forEach(json::put);
 
-		callback.success(json.toString());
+		return json;
 	}
 
 	// Caed Nua, as far as a save records it: whether the player owns it at all
@@ -1596,7 +1595,7 @@ public class SavedGameOpener implements Runnable {
 	// validation strip saying it is not all there, and nothing writes it back.
 	private DeserializedPackets deserialize(final File mobileObjectsFile) throws Unreadable {
 		try {
-			return packetDeserializer.forFile(mobileObjectsFile).deserializeEvenIfShort()
+			return packetReader.read(mobileObjectsFile)
 				.orElseThrow(() -> new Unreadable(mobileObjectsFile, false));
 		} catch (final FileNotFoundException e) {
 			throw new Unreadable(mobileObjectsFile, false);

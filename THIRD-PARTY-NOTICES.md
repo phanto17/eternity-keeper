@@ -45,7 +45,6 @@ Eternity is a trademark of its respective owners.
 | JSpecify annotations | 1.0.1 | Apache 2.0 |
 | Logback | 1.3.16 | EPL 1.0 or LGPL 2.1 (dual) |
 | SLF4J API | 2.0.7 | MIT |
-| Jargo | 0.1.1 | Apache 2.0 |
 
 The save-file reader in `uk.me.mantas.eternity.serializer` is a Java
 reimplementation written against the source of

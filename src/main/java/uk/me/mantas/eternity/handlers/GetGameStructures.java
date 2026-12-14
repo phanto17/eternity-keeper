@@ -1,32 +1,23 @@
 package uk.me.mantas.eternity.handlers;
 
 import com.google.common.reflect.ClassPath.ClassInfo;
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONObject;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.environment.Environment;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 
-public class GetGameStructures extends CefMessageRouterHandlerAdapter {
-	private static final Logger logger = Logger.getLogger(GetGameStructures.class);
+public class GetGameStructures extends BridgeHandler {
+	public GetGameStructures () {
+		super(Lane.WORKER);
+	}
 
 	@Override
-	public boolean onQuery (
-		final CefBrowser browser
-		, final long id
-		, final String request
-		, final boolean persistent
-		, final CefQueryCallback callback) {
-
+	protected void handle (final String request, final CefQueryCallback callback) {
 		final Environment environment = Environment.getInstance();
 		final Set<ClassInfo> wrappedClasses =
 			environment.classFinder().allClassesInPackage(environment.config().gameStructuresPkg());
@@ -35,7 +26,6 @@ public class GetGameStructures extends CefMessageRouterHandlerAdapter {
 		final Set<Class<?>> enums = findEnums(classes);
 
 		callback.success(enumsToJSON(enums));
-		return true;
 	}
 
 	private static Set<Class<?>> findEnums (final Class<?>[] haystack) {
@@ -64,10 +54,5 @@ public class GetGameStructures extends CefMessageRouterHandlerAdapter {
 		}
 
 		return json.toString();
-	}
-
-	@Override
-	public void onQueryCanceled (final CefBrowser browser, final long id) {
-		logger.error("Query #%d cancelled.", id);
 	}
 }

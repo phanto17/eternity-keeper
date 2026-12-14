@@ -22,18 +22,13 @@ import net.lingala.zip4j.ZipFile;
 import net.lingala.zip4j.exception.ZipException;
 import net.lingala.zip4j.model.ZipParameters;
 import org.apache.commons.io.FileUtils;
-import org.cef.callback.CefQueryCallback;
 import org.json.JSONException;
-import org.json.JSONObject;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.environment.WorkingSave;
-import uk.me.mantas.eternity.factory.PacketDeserializerFactory;
 import uk.me.mantas.eternity.game.EternityDateTime;
 import uk.me.mantas.eternity.game.EternityTimeInterval;
-import uk.me.mantas.eternity.handlers.SaveChanges;
-import uk.me.mantas.eternity.handlers.SaveWriteRequestAdapter;
 import uk.me.mantas.eternity.io.AtomicFiles;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.SaveModel;
@@ -54,45 +49,17 @@ import java.util.stream.Collectors;
  * Persists scalar and structural modifications from the working save directory
  * into a packaged {@code .savegame} archive.
  *
- * <p>Decoupled so callers can invoke {@link #saveChanges()} headlessly without a
- * JCEF callback, while {@link #run()} adapts the result for the browser bridge.
+ * <p>Headless domain service: receives an already-validated
+ * {@link SaveWriteCommand} and returns a {@link SaveWriteResult}, with no
+ * dependency on JCEF or bridge handlers.
  */
-public class ChangesSaver implements Runnable {
+public class ChangesSaver {
 	private static final Logger logger = Logger.getLogger(ChangesSaver.class);
-	private final CefQueryCallback callback;
 	private final SaveWriteCommand command;
-	private final PacketDeserializerFactory packetDeserializer;
-
-	/**
-	 * Creates a headless {@code ChangesSaver} for direct domain or test invocation.
-	 *
-	 * @param request the save request payload
-	 */
-	public ChangesSaver (final JSONObject request) {
-		this.callback = null;
-		this.command = new SaveWriteRequestAdapter().parse(Objects.requireNonNull(request, "request"));
-		this.packetDeserializer = Environment.getInstance().factory().packetDeserializer();
-	}
-
-	/**
-	 * Compatibility constructor for callers which still have the raw bridge request.
-	 */
-	public ChangesSaver (final String request, final CefQueryCallback callback) {
-		this.callback = callback;
-		SaveWriteCommand parsed = null;
-		try {
-			parsed = new SaveWriteRequestAdapter().parse(request);
-		} catch (final JSONException ignored) {
-		}
-		this.command = parsed;
-		this.packetDeserializer = Environment.getInstance().factory().packetDeserializer();
-	}
 
 	/** Creates a writer from an already validated typed command. */
-	public ChangesSaver (final SaveWriteCommand command, final CefQueryCallback callback) {
-		this.callback = callback;
+	public ChangesSaver (final SaveWriteCommand command) {
 		this.command = Objects.requireNonNull(command, "command");
-		this.packetDeserializer = Environment.getInstance().factory().packetDeserializer();
 	}
 
 	// The main character's name as the save now holds it: the Player_
@@ -197,50 +164,6 @@ public class ChangesSaver implements Runnable {
 			new File(new File(savesLocation), saveDirectory.getName()));
 	}
 
-	@Override
-	public void run () {
-		try {
-			if (command == null) {
-				if (callback != null) {
-					callback.failure(-1, SaveChanges.jsonError());
-				}
-				return;
-			}
-			execute();
-			if (callback != null) {
-				callback.success("{\"success\":true}");
-			}
-		} catch (final JSONException e) {
-			if (callback != null) {
-				callback.failure(-1, SaveChanges.jsonError());
-			}
-		} catch (final WriteRefusedException e) {
-			// Said as it stands: "IO Error" and a class name would bury what the
-			// user needs to know -- the save could not all be read, or the
-			// changes would have left it contradicting itself, and so nothing
-			// was written.
-			logger.error("Save refused: %s%n", e.getMessage());
-			if (callback != null) {
-				callback.failure(-1, SaveChanges.genericError(e.getMessage()));
-			}
-		} catch (final IOException e) {
-			logger.error(e, "IO/Zip Error during save: %s%n", e.toString());
-			if (callback != null) {
-				callback.failure(-1, SaveChanges.genericError("IO Error: " + e.toString()));
-			}
-		} catch (final DeserializationException e) {
-			logger.error("Unable to deserialize new save.%n");
-			if (callback != null) {
-				callback.failure(-1, SaveChanges.deserializationError());
-			}
-		} catch (final Exception e) {
-			logger.error(e, "Unexpected error during save: %s%n", e.toString());
-			if (callback != null) {
-				callback.failure(-1, SaveChanges.genericError("Unexpected Error: " + e.toString()));
-			}
-		}
-	}
-
 	static void packageSaveGame (final File saveDirectory) throws ZipException, IOException {
 		final String savesLocation = Settings.getInstance().json.optString("savesLocation", "");
 		if (savesLocation.isEmpty()) {
@@ -319,18 +242,10 @@ public class ChangesSaver implements Runnable {
 		}
 	}
 
-	private List<Property> updateMobileObjects (
-		final File saveDirectory, final SaveWriteCommand command)
-		throws IOException, DeserializationException {
-
-		return updateMobileObjects(saveDirectory, command, this.packetDeserializer);
-	}
-
 	/** @return the packets as written, for anything else Save derives from them */
 	private static List<Property> updateMobileObjects (
 		final File saveDirectory
-		, final SaveWriteCommand command
-		, final PacketDeserializerFactory packetDeserializer)
+		, final SaveWriteCommand command)
 		throws IOException, DeserializationException {
 
 		final File mobileObjectsFile = new File(saveDirectory, "MobileObjects.save");
@@ -341,7 +256,7 @@ public class ChangesSaver implements Runnable {
 		}
 
 		logger.info("Updating mobile objects in: %s%n", mobileObjectsFile.getAbsolutePath());
-		final PacketDeserializer deserializer = packetDeserializer.forFile(mobileObjectsFile);
+		final PacketDeserializer deserializer = new PacketDeserializer(mobileObjectsFile);
 		final Optional<DeserializedPackets> deserialized = deserializer.deserialize();
 
 		if (!deserialized.isPresent()) {

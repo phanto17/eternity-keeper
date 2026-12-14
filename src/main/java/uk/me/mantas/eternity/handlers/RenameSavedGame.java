@@ -19,13 +19,9 @@
 
 package uk.me.mantas.eternity.handlers;
 
-import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
-import org.cef.handler.CefMessageRouterHandlerAdapter;
 import org.json.JSONException;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.save.SaveGameRenamer;
 
 import java.io.FileNotFoundException;
@@ -33,24 +29,14 @@ import java.io.IOException;
 
 // Renames a saved game (its user-visible UserSaveName). Request:
 // {savePath: <original .savegame>, extractedPath: <working copy>, newName}.
-public class RenameSavedGame extends CefMessageRouterHandlerAdapter {
-	private static final Logger logger = Logger.getLogger(RenameSavedGame.class);
-
-	@Override
-	public boolean onQuery (
-		CefBrowser browser
-		, long id
-		, String request
-		, boolean persistent
-		, CefQueryCallback callback) {
-
-		Environment.getInstance().mutationWorker().execute(Answered.to(callback, () -> rename(request, callback)));
-		return true;
+public class RenameSavedGame extends BridgeHandler {
+	public RenameSavedGame () {
+		super(Lane.MUTATION);
 	}
 
 	@Override
-	public void onQueryCanceled (CefBrowser browser, long id) {
-		logger.error("Query #%d cancelled.%n", id);
+	protected void handle (final String request, final CefQueryCallback callback) {
+		rename(request, callback);
 	}
 
 	private void rename (final String request, final CefQueryCallback callback) {
