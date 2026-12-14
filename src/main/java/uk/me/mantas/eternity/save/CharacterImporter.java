@@ -32,12 +32,10 @@ import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
-import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
-import uk.me.mantas.eternity.serializer.properties.MultiDimensionalArrayProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
+import uk.me.mantas.eternity.serializer.properties.PropertyTree;
 import uk.me.mantas.eternity.serializer.properties.ReferenceTargetProperty;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
-import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -430,59 +428,9 @@ public class CharacterImporter {
 	}
 
 	private static boolean sharesReference (final Property property) {
-		if (property == null) {
-			return false;
-		}
-
-		if (property instanceof ReferenceTargetProperty
-			&& ((ReferenceTargetProperty) property).reference != null) {
-
-			return true;
-		}
-
-		if (property instanceof SingleDimensionalArrayProperty) {
-			for (final Object item : ((SingleDimensionalArrayProperty) property).items) {
-				if (item instanceof Property && sharesReference((Property) item)) {
-					return true;
-				}
-			}
-		}
-
-		if (property instanceof MultiDimensionalArrayProperty) {
-			for (final MultiDimensionalArrayProperty.MultiDimensionalArrayItem item
-				: ((MultiDimensionalArrayProperty) property).items) {
-
-				if (item != null && sharesReference(item.value)) {
-					return true;
-				}
-			}
-		}
-
-		if (property instanceof CollectionProperty) {
-			for (final Property item : ((CollectionProperty) property).items) {
-				if (sharesReference(item)) {
-					return true;
-				}
-			}
-		}
-
-		if (property instanceof DictionaryProperty) {
-			for (final Map.Entry<Property, Property> entry : ((DictionaryProperty) property).items) {
-				if (entry != null && (sharesReference(entry.getKey()) || sharesReference(entry.getValue()))) {
-					return true;
-				}
-			}
-		}
-
-		if (property instanceof ComplexProperty) {
-			for (final Property child : ((ComplexProperty) property).properties) {
-				if (sharesReference(child)) {
-					return true;
-				}
-			}
-		}
-
-		return false;
+		return PropertyTree.anyMatch(property
+			, p -> p instanceof ReferenceTargetProperty
+				&& ((ReferenceTargetProperty) p).reference != null);
 	}
 
 	// The Player component's SessionID, on the main character's packet.

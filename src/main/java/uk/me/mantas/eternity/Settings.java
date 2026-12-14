@@ -23,13 +23,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 import uk.me.mantas.eternity.environment.Environment;
+import uk.me.mantas.eternity.io.AtomicFiles;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
-import java.util.UUID;
 
 public class Settings {
 	private static final Logger logger = Logger.getLogger(Settings.class);
@@ -93,8 +90,7 @@ public class Settings {
 			return;
 		}
 
-		final File temp = new File(folder,
-			target.getName() + "." + UUID.randomUUID().toString().replace("-", "").substring(0, 8) + ".saving");
+		final File temp = AtomicFiles.siblingTemp(target, ".saving");
 		try {
 			try (final Writer writer = new BufferedWriter(
 				new OutputStreamWriter(new FileOutputStream(temp), StandardCharsets.UTF_8))) {
@@ -102,12 +98,7 @@ public class Settings {
 				writer.write(json.toString());
 			}
 
-			try {
-				Files.move(temp.toPath(), target.toPath()
-					, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-			} catch (final AtomicMoveNotSupportedException e) {
-				Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-			}
+			AtomicFiles.moveReplace(temp, target);
 		} catch (final IOException e) {
 			logger.error("Unable to save settings file: %s%n", e.getMessage());
 		} finally {

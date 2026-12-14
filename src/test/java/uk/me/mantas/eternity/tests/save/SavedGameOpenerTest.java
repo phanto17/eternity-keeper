@@ -23,7 +23,6 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.primitives.UnsignedInteger;
 import org.apache.commons.io.FileUtils;
 import org.cef.callback.CefQueryCallback;
-import org.jooq.lambda.tuple.Tuple2;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -1170,28 +1169,38 @@ public class SavedGameOpenerTest extends TestHarness {
 		assertFalse(result);
 	}
 
-	private Tuple2<Logger, ExposedClass> setupExtractCurrency () {
+	private static final class ExtractCurrencySetup {
+		final Logger logger;
+		final ExposedClass opener;
+
+		ExtractCurrencySetup (final Logger logger, final ExposedClass opener) {
+			this.logger = logger;
+			this.opener = opener;
+		}
+	}
+
+	private ExtractCurrencySetup setupExtractCurrency () {
 		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
 		final Logger mockLogger = interceptLogging(SavedGameOpener.class);
 		final SavedGameOpener opener = new SavedGameOpener("", mockCallback);
 		final ExposedClass exposedOpener = expose(opener);
-		return new Tuple2<>(mockLogger, exposedOpener);
+		return new ExtractCurrencySetup(mockLogger, exposedOpener);
 	}
 
 	@Test
 	public void extractCurrencyTestNoPlayerPacket () {
-		final Tuple2<Logger, ExposedClass> setup = setupExtractCurrency();
+		final ExtractCurrencySetup setup = setupExtractCurrency();
 		final Map<Object, Class> argMap = new HashMap<Object, Class>() {{
 			put(new ArrayList<Property>(), List.class);
 		}};
 
-		assertEquals(0f, setup.v2().call("extractCurrency", argMap), 0f);
-		verify(setup.v1()).error("Unable to find player mobile object.%n");
+		assertEquals(0f, setup.opener.call("extractCurrency", argMap), 0f);
+		verify(setup.logger).error("Unable to find player mobile object.%n");
 	}
 
 	@Test
 	public void extractCurrencyTestNoPlayerInventoryComponent () {
-		final Tuple2<Logger, ExposedClass> setup = setupExtractCurrency();
+		final ExtractCurrencySetup setup = setupExtractCurrency();
 		final Property property = mock(Property.class);
 		final ObjectPersistencePacket playerPacket = mock(ObjectPersistencePacket.class);
 		final List<Property> gameObjects = new ArrayList<Property>() {{add(property);}};
@@ -1203,13 +1212,13 @@ public class SavedGameOpenerTest extends TestHarness {
 		playerPacket.ObjectName = "Player_Elenor";
 		playerPacket.ComponentPackets = new ComponentPersistencePacket[0];
 
-		assertEquals(0f, setup.v2().call("extractCurrency", argMap), 0f);
-		verify(setup.v1()).error("Unable to find PlayerInventory component.");
+		assertEquals(0f, setup.opener.call("extractCurrency", argMap), 0f);
+		verify(setup.logger).error("Unable to find PlayerInventory component.");
 	}
 
 	@Test
 	public void extractCurrencyTestNoCurrencyTotalValue () {
-		final Tuple2<Logger, ExposedClass> setup = setupExtractCurrency();
+		final ExtractCurrencySetup setup = setupExtractCurrency();
 		final Property property = mock(Property.class);
 		final ObjectPersistencePacket playerPacket = mock(ObjectPersistencePacket.class);
 		final ComponentPersistencePacket inventoryComponent =
@@ -1226,13 +1235,13 @@ public class SavedGameOpenerTest extends TestHarness {
 		inventoryComponent.TypeString = "PlayerInventory";
 		inventoryComponent.Variables = new HashMap<>();
 
-		assertEquals(0f, setup.v2().call("extractCurrency", argMap), 0f);
-		verify(setup.v1()).error("Unable to find currencyTotalValue in PlayerInventory component.");
+		assertEquals(0f, setup.opener.call("extractCurrency", argMap), 0f);
+		verify(setup.logger).error("Unable to find currencyTotalValue in PlayerInventory component.");
 	}
 
 	@Test
 	public void extractCurrencyTest () {
-		final Tuple2<Logger, ExposedClass> setup = setupExtractCurrency();
+		final ExtractCurrencySetup setup = setupExtractCurrency();
 		final Property property = mock(Property.class);
 		final ObjectPersistencePacket playerPacket = mock(ObjectPersistencePacket.class);
 		final CurrencyValue currencyValue = new CurrencyValue();
@@ -1253,7 +1262,7 @@ public class SavedGameOpenerTest extends TestHarness {
 			put("currencyTotalValue", currencyValue);
 		}};
 
-		assertEquals(3.14159f, setup.v2().call("extractCurrency", argMap), 1e-6f);
+		assertEquals(3.14159f, setup.opener.call("extractCurrency", argMap), 1e-6f);
 	}
 
 	private enum Enum {ONE, TWO}

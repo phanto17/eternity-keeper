@@ -20,32 +20,21 @@
 package uk.me.mantas.eternity.save;
 
 import org.apache.commons.io.FileUtils;
-import org.joda.time.DateTime;
-import org.joda.time.format.DateTimeFormat;
-import org.joda.time.format.DateTimeFormatter;
-import org.joox.Match;
-import org.w3c.dom.DOMException;
-import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
 
-import javax.xml.transform.OutputKeys;
-import javax.xml.transform.Transformer;
-import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
-import static org.joox.JOOX.$;
-
 public class SaveGameInfo {
 	private static final Logger logger = Logger.getLogger(SaveGameInfo.class);
-	private static final DateTimeFormatter dateFormatter =
-		DateTimeFormat.forPattern("MM/dd/yyyy HH:mm:ss").withZoneUTC();
+	private static final DateTimeFormatter DATE_FORMATTER =
+		DateTimeFormatter.ofPattern("M/d/yyyy H:m:s", Locale.ROOT);
 
 	public static final String[] REQUIRED_FILES = {
 		"0.png"
@@ -68,7 +57,7 @@ public class SaveGameInfo {
 	public String sceneTitle;
 	public int chapter;
 	public boolean trialOfIron;
-	public DateTime timestamp;
+	public Instant timestamp;
 	public String userSaveName;
 	public String difficulty;
 
@@ -146,26 +135,20 @@ public class SaveGameInfo {
 
 	private boolean parseSaveInfoXML (File saveInfoXML) {
 		try {
-			String contents = new String(
-				EKUtils.removeBOM(FileUtils.readFileToByteArray(saveInfoXML))
-				, "UTF-8");
-
-			Match xml = $(contents);
-			playerName = xml.find("Simple[name='PlayerName']").attr("value");
-			sceneTitle = xml.find("Simple[name='SceneTitle']").attr("value");
-			difficulty = xml.find("Simple[name='Difficulty']").attr("value");
-			userSaveName = xml.find("Simple[name='UserSaveName']").attr("value");
-			chapter = xml.find("Simple[name='Chapter']").attr("value", Integer.class);
-			trialOfIron = xml.find("Simple[name='TrialOfIron']").attr("value", Boolean.class);
-			String timestampText = xml.find("Simple[name='RealTimestamp']").attr("value");
-			timestamp = dateFormatter.parseDateTime(timestampText);
+			final Map<String, String> fields = SaveInfoXml.read(saveInfoXML);
+			playerName = fields.get("PlayerName");
+			sceneTitle = fields.get("SceneTitle");
+			difficulty = fields.get("Difficulty");
+			userSaveName = fields.get("UserSaveName");
+			chapter = Integer.parseInt(requireField(fields, "Chapter").trim());
+			trialOfIron = parseStrictBoolean(requireField(fields, "TrialOfIron").trim());
+			final String timestampText = requireField(fields, "RealTimestamp").trim();
+			timestamp = LocalDateTime.parse(timestampText, DATE_FORMATTER).toInstant(ZoneOffset.UTC);
 			return true;
 		} catch (RuntimeException e) {
 			// Text that is not XML, a field that is missing, a date that is not
 			// one: whatever is wrong with one save's summary costs that save
-			// its tile and nothing else. Only a DOMException used to be caught
-			// here, and a summary without a Chapter took the whole list down
-			// with a NullPointerException.
+			// its tile and nothing else.
 			logger.error(
 				"Error parsing %s: %s%n"
 				, saveInfoXML == null ? "saveinfo.xml" : saveInfoXML.getAbsolutePath()
@@ -173,11 +156,32 @@ public class SaveGameInfo {
 		} catch (IOException e) {
 			logger.error(
 				"Error reading %s: %s%n"
-				, saveInfoXML.getAbsolutePath()
+				, saveInfoXML == null ? "saveinfo.xml" : saveInfoXML.getAbsolutePath()
 				, e.getMessage());
 		}
 
 		return false;
+	}
+
+	private static String requireField (final Map<String, String> fields, final String key) {
+		final String value = fields.get(key);
+		if (value == null) {
+			throw new IllegalArgumentException("Missing required field: " + key);
+		}
+
+		return value;
+	}
+
+	private static boolean parseStrictBoolean (final String value) {
+		if ("true".equalsIgnoreCase(value)) {
+			return true;
+		}
+
+		if ("false".equalsIgnoreCase(value)) {
+			return false;
+		}
+
+		throw new IllegalArgumentException("Invalid boolean value: " + value);
 	}
 
 	/** Why a save has no tile, in words that finish "… is not listed, because". */
@@ -187,9 +191,8 @@ public class SaveGameInfo {
 		}
 	}
 
-	// TODO: refactor to update an opened saveinfo
 	static void updateSaveInfo (File saveDirectory, String newUserSaveName)
-			throws IOException {
+		throws IOException {
 
 		updateSaveInfo(saveDirectory, newUserSaveName, Collections.emptyMap());
 	}
@@ -197,83 +200,11 @@ public class SaveGameInfo {
 	/**
 	 * Rewrites saveinfo.xml — the display name, plus any other fields the edit
 	 * touched.
-	 *
-	 * <p>saveinfo.xml is a summary the game reads to build its load list without
-	 * opening the save proper, so a few settings live in both places. Difficulty
-	 * is the one that shows: change it and only MobileObjects.save knew, leaving
-	 * the load screen advertising the old one until the game next saved for
-	 * itself.
 	 */
-	/**
-	 * A value as the game itself writes it. .NET spells a Boolean True or False,
-	 * and the editor's copy of one arrives as Java's true or false; the game
-	 * parses either, but a file the game could not have written is a file the
-	 * next reader has to wonder about.
-	 */
-	private static String inTheGamesSpelling (final String type, final String value) {
-		if (type == null || !type.startsWith("System.Boolean")) {
-			return value;
-		}
-
-		if ("true".equalsIgnoreCase(value)) {
-			return "True";
-		}
-
-		return "false".equalsIgnoreCase(value) ? "False" : value;
-	}
-
 	static void updateSaveInfo (
-			File saveDirectory, String newUserSaveName, Map<String, String> extraFields)
-			throws IOException {
+		File saveDirectory, String newUserSaveName, Map<String, String> extraFields)
+		throws IOException {
 
-		File saveinfoXML = new File(saveDirectory, "saveinfo.xml");
-		String contents = new String(
-				EKUtils.removeBOM(FileUtils.readFileToByteArray(saveinfoXML))
-				, "UTF-8");
-
-		ByteArrayOutputStream newContentsStream = new ByteArrayOutputStream(contents.length());
-		try {
-			Match xml = $(contents);
-			xml.find("Simple[name='UserSaveName']").attr("value", newUserSaveName);
-
-			for (Map.Entry<String, String> field : extraFields.entrySet()) {
-				Match target = xml.find(
-						"Simple[name='" + field.getKey() + "']");
-
-				// Only ever updated, never added: a field this file doesn't
-				// already carry isn't one the game reads from here.
-				if (target.size() > 0) {
-					target.attr("value", inTheGamesSpelling(target.attr("type"), field.getValue()));
-				}
-			}
-
-			// Serialize with an explicit UTF-8 encoder; joox's write() uses
-			// the platform charset which silently replaces characters it
-			// cannot encode, corrupting non-ASCII save names.
-			Transformer transformer = TransformerFactory.newInstance().newTransformer();
-			transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
-			transformer.transform(
-					new DOMSource(xml.document()), new StreamResult(newContentsStream));
-		} catch (DOMException | TransformerException e) {
-			// Said as an error the caller reports. It used to be logged and
-			// passed over, and the line below then failed on an empty array.
-			logger.error(
-					"Error parsing copied saveinfo '%s': %s%n"
-					, saveinfoXML.getAbsolutePath()
-					, e.getMessage());
-
-			throw new IOException("saveinfo.xml could not be rewritten: " + e.getMessage(), e);
-		}
-
-		byte[] newContentsBytes = newContentsStream.toByteArray();
-		if (newContentsBytes.length == 0) {
-			throw new IOException("saveinfo.xml could not be rewritten: nothing was produced.");
-		}
-
-		if (newContentsBytes[0] != -17) {
-			newContentsBytes = EKUtils.addBOM(newContentsBytes);
-		}
-
-		FileUtils.writeByteArrayToFile(saveinfoXML, newContentsBytes, false);
+		SaveInfoXml.update(new File(saveDirectory, "saveinfo.xml"), newUserSaveName, extraFields);
 	}
 }

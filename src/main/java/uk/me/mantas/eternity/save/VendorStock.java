@@ -220,7 +220,7 @@ public class VendorStock {
 	 */
 	public static Optional<DeserializedPackets> readWhole (final File file) {
 		try {
-			return new PacketDeserializer(file).deserialize();
+			return new PacketDeserializer(file).deserializeReadOnly();
 		} catch (final IOException | RuntimeException e) {
 			logger.error(e, "Unable to read %s: %s%n", file.getName(), e.toString());
 			return Optional.empty();

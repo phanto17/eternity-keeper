@@ -80,6 +80,31 @@ public class PacketDeserializer {
 	}
 
 	/**
+	 * Every packet the file's leading count promises, for read-only inspection
+	 * (such as save comparison or scanning area files for vendors). Skips the
+	 * write-baseline invariant walk and refuses to be written.
+	 */
+	public Optional<DeserializedPackets> deserializeReadOnly () throws ShortReadException {
+		final Optional<DeserializedPackets> read = deserialize(true);
+		if (read.isPresent()) {
+			final Optional<ShortReadException> shortRead = read.get().shortRead();
+			if (shortRead.isPresent()) {
+				throw shortRead.get();
+			}
+		}
+
+		return read;
+	}
+
+	/**
+	 * As many packets as can be read, for read-only display or comparison.
+	 * Skips the write-baseline invariant walk and refuses to be written.
+	 */
+	public Optional<DeserializedPackets> deserializeReadOnlyEvenIfShort () {
+		return deserialize(true);
+	}
+
+	/**
 	 * As many of the file's packets as can be read, for showing a save that is
 	 * damaged -- never for writing one. What comes back says whether it is the
 	 * whole file ({@link DeserializedPackets#isWhole}) and refuses to be written
@@ -96,6 +121,10 @@ public class PacketDeserializer {
 	 * @return nothing when the file does not start with an object count at all
 	 */
 	public Optional<DeserializedPackets> deserializeEvenIfShort () {
+		return deserialize(false);
+	}
+
+	private Optional<DeserializedPackets> deserialize (final boolean readOnly) {
 		final Optional<Property> header;
 		try {
 			header = deserializer.deserialize();
@@ -151,7 +180,8 @@ public class PacketDeserializer {
 		// DeserializedPackets takes at what it was given trips over it. That is
 		// a file the editor cannot make sense of, and one it must not write.
 		try {
-			return Optional.of(new DeserializedPackets(packets, count, file.getName(), declared));
+			return Optional.of(
+				new DeserializedPackets(packets, count, file.getName(), declared, readOnly));
 		} catch (final RuntimeException | StackOverflowError e) {
 			logger.error(e, "%s was read but cannot be made sense of: %s%n", file.getName(), e);
 			return Optional.empty();

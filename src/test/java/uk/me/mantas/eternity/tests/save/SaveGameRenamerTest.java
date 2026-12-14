@@ -21,13 +21,13 @@ package uk.me.mantas.eternity.tests.save;
 
 import net.lingala.zip4j.ZipFile;
 import org.apache.commons.io.FileUtils;
-import org.joox.Match;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.save.SaveBackups;
 import uk.me.mantas.eternity.save.SaveBackups.Backup;
 import uk.me.mantas.eternity.save.SaveBackups.Reason;
 import uk.me.mantas.eternity.save.SaveGameRenamer;
+import uk.me.mantas.eternity.save.SaveInfoXml;
 import uk.me.mantas.eternity.tests.TestHarness;
 
 import java.io.File;
@@ -40,7 +40,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-import static org.joox.JOOX.$;
 import static org.junit.Assert.*;
 
 public class SaveGameRenamerTest extends TestHarness {
@@ -48,10 +47,7 @@ public class SaveGameRenamerTest extends TestHarness {
 	private static final String NEW_NAME = "Zapis Wielka Sala ĄĘŁŻÓćń";
 
 	private String userSaveName (final File saveinfo) throws IOException {
-		final Match xml = $(new String(
-			EKUtils.removeBOM(FileUtils.readFileToByteArray(saveinfo)), "UTF-8"));
-
-		return xml.find("Simple[name='UserSaveName']").attr("value");
+		return SaveInfoXml.read(saveinfo).get("UserSaveName");
 	}
 
 	@Test

@@ -33,6 +33,7 @@ import uk.me.mantas.eternity.game.*;
 import uk.me.mantas.eternity.handlers.OpenSavedGame;
 import uk.me.mantas.eternity.serializer.CSharpCollection;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
+import uk.me.mantas.eternity.serializer.PacketInvariants;
 import uk.me.mantas.eternity.serializer.properties.Property;
 
 import java.io.File;
@@ -349,7 +350,7 @@ public class SavedGameOpener implements Runnable {
 				findComponent(packet.ComponentPackets, "EquipmentSoulbind")
 					.map(c -> c.Variables.get("BoundGuid"))
 					.map(Object::toString)
-					.filter(guid -> !guid.isEmpty() && !EMPTY_GUID.equals(guid))
+					.filter(guid -> !EquipmentSlots.isEmptyGuid(guid))
 					.ifPresent(guid -> soulboundTo.put(packet.ObjectID.toLowerCase(), guid));
 			}
 		}
@@ -403,7 +404,8 @@ public class SavedGameOpener implements Runnable {
 			// Everyone starts with two weapon sets; the third and fourth only
 			// unlock through talents (CharacterStats.MaxWeaponSets is
 			// 2 + BonusWeaponSets), so the editor greys out the rest.
-			characterJson.put("maxWeaponSets", 2 + intStat(packet, "BonusWeaponSets"));
+			characterJson.put("maxWeaponSets",
+				EquipmentSlots.BASE_WEAPON_SETS + intStat(packet, "BonusWeaponSets"));
 			characterJson.put("pack",
 				inventoryComponentToJSON(packet, packComponent, itemNamesByID, icons));
 			characterJson.put(
@@ -759,23 +761,6 @@ public class SavedGameOpener implements Runnable {
 			.orElse("");
 	}
 
-	// Order comes from EquipmentSet.SerializedEquipment, NOT from the
-	// Equippable.EquipmentSlot enum — the two disagree (the enum puts the rings
-	// before Hands, the serialized array puts Hands first), and following the
-	// enum mislabels every character's gear. Index 6 is the deprecated cape
-	// slot and is always empty in real saves.
-	static final String[] EQUIPMENT_SLOTS = {
-		"Head", "Neck", "Chest", "Hands", "RightRing", "LeftRing"
-		, "Cape", "Feet", "Waist", "Grimoire", "Pet"
-	};
-
-	// The Equippable flag that an item must carry to be legal in each slot,
-	// so the UI can refuse to put a sword on someone's feet.
-	private static final String[] EQUIPMENT_SLOT_FLAGS = {
-		"HeadSlot", "NeckSlot", "ArmorSlot", "HandSlot", "RingRightHandSlot"
-		, "RingLeftHandSlot", "", "FeetSlot", "WaistSlot", "GrimoireSlot", "PetSlot"
-	};
-
 	private JSONObject equipmentToJSON (
 		final ObjectPersistencePacket packet
 		, final Map<String, String> itemNamesByID
@@ -798,10 +783,10 @@ public class SavedGameOpener implements Runnable {
 		final List<String> equipped =
 			guidList(equipment.get().Variables.get("EquipmentSetSerialized"));
 
-		for (int i = 0; i < EQUIPMENT_SLOTS.length; i++) {
+		for (int i = 0; i < EquipmentSlots.COUNT; i++) {
 			final JSONObject slot = new JSONObject();
-			slot.put("slot", EQUIPMENT_SLOTS[i]);
-			slot.put("flag", EQUIPMENT_SLOT_FLAGS[i]);
+			slot.put("slot", EquipmentSlots.key(i));
+			slot.put("flag", EquipmentSlots.flag(i));
 			slot.put("index", i);
 			slot.put("item", i < equipped.size()
 				? equippedItemToJSON(equipped.get(i), itemNamesByID, icons)
@@ -830,14 +815,12 @@ public class SavedGameOpener implements Runnable {
 		return json;
 	}
 
-	private static final String EMPTY_GUID = "00000000-0000-0000-0000-000000000000";
-
 	private Object equippedItemToJSON (
 		final String guid
 		, final Map<String, String> itemNamesByID
 		, final JSONObject icons) {
 
-		if (guid == null || guid.isEmpty() || EMPTY_GUID.equals(guid)) {
+		if (EquipmentSlots.isEmptyGuid(guid)) {
 			return JSONObject.NULL;
 		}
 
@@ -1132,19 +1115,21 @@ public class SavedGameOpener implements Runnable {
 		final JSONArray problems = new JSONArray();
 		validation.put("problems", problems);
 
-		final List<SaveValidator.Problem> found = new ArrayList<>();
-		SaveValidator.shortRead(read).ifPresent(found::add);
-		found.addAll(SaveValidator.validate(read == null ? null : read.getPackets(), -1));
+		final List<PacketInvariants.Breach> found = new ArrayList<>();
+		PacketInvariants.shortRead(read).ifPresent(found::add);
+		if (read != null) {
+			found.addAll(read.initialBreaches());
+		}
 
-		for (final SaveValidator.Problem problem : found) {
+		for (final PacketInvariants.Breach breach : found) {
 			final JSONObject json = new JSONObject();
-			json.put("kind", problem.kind.name());
-			json.put("objectName", problem.objectName);
-			json.put("objectID", problem.objectID);
-			json.put("detail", problem.detail);
+			json.put("kind", breach.kind.name());
+			json.put("objectName", breach.objectName);
+			json.put("objectID", breach.objectID);
+			json.put("detail", breach.detail);
 			problems.put(json);
 
-			logger.error("Save validation: %s%n", problem);
+			logger.error("Save validation: %s%n", breach);
 		}
 
 		return validation;

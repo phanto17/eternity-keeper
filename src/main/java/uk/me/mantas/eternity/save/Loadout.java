@@ -19,6 +19,7 @@
 package uk.me.mantas.eternity.save;
 
 import uk.me.mantas.eternity.Logger;
+import uk.me.mantas.eternity.io.AtomicFiles;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
@@ -33,8 +34,6 @@ import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayPropert
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -90,17 +89,6 @@ public final class Loadout {
 	private static final String WORLD = "MobileObjects.save";
 	private static final String STASH = "StashInventory";
 	private static final String QUICK = "QuickbarInventory";
-	private static final String EMPTY_GUID = "00000000-0000-0000-0000-000000000000";
-
-	// EquipmentSet.SerializedEquipment's order, as the Inventory tab names it.
-	static final String[] SLOT_NAMES = {
-		"head", "neck", "chest", "hands", "right-hand ring", "left-hand ring"
-		, "cape", "feet", "waist", "grimoire", "pet"};
-	private static final int HEAD = 0;
-	private static final int CAPE = 6;
-	private static final int GRIMOIRE = 9;
-	private static final int PET = 10;
-	static final String[] SETS = {"I", "II", "III", "IV"};
 
 	/** Where an item goes: a worn slot, a hand of a weapon set, a quick slot. */
 	public enum Kind { WORN, WEAPON, QUICK }
@@ -137,10 +125,9 @@ public final class Loadout {
 		public String place () {
 			switch (kind) {
 				case WORN:
-					return index < SLOT_NAMES.length ? SLOT_NAMES[index] : "slot " + (index + 1);
+					return EquipmentSlots.label(index);
 				case WEAPON:
-					return "weapon set " + (index / 2 < SETS.length ? SETS[index / 2] : index / 2 + 1)
-						+ (index % 2 == 0 ? ", main hand" : ", off hand");
+					return EquipmentSlots.weaponHandPlace(index);
 				default:
 					return "quick slot " + (index + 1);
 			}
@@ -246,7 +233,7 @@ public final class Loadout {
 			// file holds; the save is never written from this reading.
 			new DeserializedPackets(objects, read.getCount()).reserialize(partial);
 
-			Files.move(partial.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			AtomicFiles.moveReplace(partial, file);
 		} finally {
 			if (partial.exists() && !partial.delete()) {
 				logger.error("Unable to remove %s.%n", partial.getAbsolutePath());
@@ -342,7 +329,7 @@ public final class Loadout {
 		final String bound = item.get().component("EquipmentSoulbind")
 			.flatMap(soulbind -> soulbind.get("BoundGuid"))
 			.map(String::valueOf)
-			.filter(value -> !EMPTY_GUID.equals(value))
+			.filter(value -> !EquipmentSlots.isEmptyGuid(value))
 			.orElse("");
 
 		return Optional.of(new Slot(kind, index, key(guid), prefab
@@ -362,7 +349,8 @@ public final class Loadout {
 		final boolean player = wearer.isPlayer();
 		final String race = enumName(variable(target, "CharacterStats", "CharacterRace"));
 		final String characterClass = enumName(variable(target, "CharacterStats", "CharacterClass"));
-		final int weaponSets = 2 + intValue(variable(target, "CharacterStats", "BonusWeaponSets"));
+		final int weaponSets =
+			EquipmentSlots.BASE_WEAPON_SETS + intValue(variable(target, "CharacterStats", "BonusWeaponSets"));
 		final int quickSlots = 4 + intValue(variable(target, "CharacterStats", "BonusQuickSlots"));
 
 		final List<String> worn = guids(variable(target, "Equipment", "EquipmentSetSerialized"));
@@ -374,23 +362,22 @@ public final class Loadout {
 			String reason = null;
 			switch (slot.kind) {
 				case WORN:
-					if (slot.index == HEAD && "Godlike".equals(race)) {
+					if (slot.index == EquipmentSlots.HEAD && "Godlike".equals(race)) {
 						reason = "no head slot (godlike)";
-					} else if (slot.index == GRIMOIRE && !"Wizard".equals(characterClass)) {
+					} else if (slot.index == EquipmentSlots.GRIMOIRE && !"Wizard".equals(characterClass)) {
 						reason = "only wizards have a grimoire slot";
-					} else if (slot.index == PET && !player) {
+					} else if (slot.index == EquipmentSlots.PET && !player) {
 						reason = "only the main character has a pet slot";
 					} else if (slot.index >= worn.size()) {
 						reason = "no such slot";
-					} else if (slot.index == CAPE) {
+					} else if (slot.index == EquipmentSlots.CAPE) {
 						reason = "the game no longer uses the cape slot";
 					}
 					break;
 
 				case WEAPON:
 					if (slot.index / 2 >= weaponSets || slot.index >= held.size()) {
-						reason = "weapon set " + (slot.index / 2 < SETS.length ? SETS[slot.index / 2]
-							: String.valueOf(slot.index / 2 + 1)) + " is locked";
+						reason = "weapon set " + EquipmentSlots.weaponSetRoman(slot.index / 2) + " is locked";
 					}
 					break;
 
@@ -623,7 +610,7 @@ public final class Loadout {
 		final List<String> guids = new ArrayList<>();
 		for (final Property item : items(list)) {
 			final String guid = item == null || item.obj == null ? "" : key(item.obj.toString());
-			guids.add(EMPTY_GUID.equals(guid) ? "" : guid);
+			guids.add(EquipmentSlots.isEmptyGuid(guid) ? "" : guid);
 		}
 
 		return guids;

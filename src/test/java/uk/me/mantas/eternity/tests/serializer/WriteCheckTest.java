@@ -25,6 +25,7 @@ import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.InconsistentWriteException;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
+import uk.me.mantas.eternity.serializer.WriteRefusedException;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
@@ -297,6 +298,67 @@ public class WriteCheckTest extends TestHarness {
 			fail("the check should refuse");
 		} catch (final InconsistentWriteException expected) {
 			// what replace would have refused
+		}
+	}
+
+	@Test
+	public void aListWhoseCapacityFallsBehindItsItemsIsRefused () throws Exception {
+		final File file = copy();
+		final DeserializedPackets packets = read(file);
+		final CollectionProperty items =
+			(CollectionProperty) variable(packets, ELWYN, "PlayerInventory", "ItemList");
+
+		assertTrue("fixture should carry items", items.items.size() >= 2);
+		assertTrue(Property.update(items, "Capacity", 1));
+
+		final InconsistentWriteException e = refused(packets, file);
+		assertTrue(e.getMessage(), e.getMessage().contains("Capacity"));
+		assertTrue(e.getMessage(), e.getMessage().contains("PlayerInventory.ItemList"));
+	}
+
+	@Test
+	public void fixingOnePreExistingCapacityBreachDoesNotRefuseTheWrite () throws Exception {
+		final File file = copy();
+		final DeserializedPackets seeded = read(file);
+		final CollectionProperty items =
+			(CollectionProperty) variable(seeded, ELWYN, "PlayerInventory", "ItemList");
+		final CollectionProperty guids =
+			(CollectionProperty) variable(seeded, ELWYN, "PlayerInventory", "SerializedItemList");
+		assertTrue(Property.update(items, "Capacity", 1));
+		assertTrue(Property.update(guids, "Capacity", 1));
+		new DeserializedPackets(seeded.getPackets(), seeded.getCount()).replace(file);
+
+		// Re-read: both lists are already in baseline. Fixing one of them must
+		// NOT look like a brand-new breach.
+		final DeserializedPackets reopened = read(file);
+		assertEquals(2, reopened.initialBreaches().size());
+		final CollectionProperty reopenedItems =
+			(CollectionProperty) variable(reopened, ELWYN, "PlayerInventory", "ItemList");
+		assertTrue(Property.update(reopenedItems, "Capacity", reopenedItems.items.size()));
+		reopened.replace(file);
+	}
+
+	@Test
+	public void aReadOnlyReadCannotBeWritten () throws Exception {
+		final File file = copy();
+		final byte[] before = FileUtils.readFileToByteArray(file);
+		final DeserializedPackets packets = new PacketDeserializer(file).deserializeReadOnly()
+			.orElseThrow(() -> new AssertionError("the fixture reads"));
+
+		assertTrue(packets.isWhole());
+		assertEquals(23, packets.getPackets().size());
+		try {
+			packets.checkWritable();
+			fail("a read-only read must refuse checkWritable");
+		} catch (final WriteRefusedException expected) {
+			// expected
+		}
+
+		try {
+			packets.replace(file);
+			fail("a read-only read must refuse replace");
+		} catch (final WriteRefusedException expected) {
+			assertArrayEquals(before, FileUtils.readFileToByteArray(file));
 		}
 	}
 }

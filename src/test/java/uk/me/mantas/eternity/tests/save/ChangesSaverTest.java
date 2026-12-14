@@ -22,7 +22,6 @@ package uk.me.mantas.eternity.tests.save;
 import net.lingala.zip4j.ZipFile;
 import org.apache.commons.io.FileUtils;
 import org.cef.callback.CefQueryCallback;
-import org.joox.Match;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -35,6 +34,7 @@ import uk.me.mantas.eternity.factory.SharpSerializerFactory;
 import uk.me.mantas.eternity.game.*;
 import uk.me.mantas.eternity.save.ChangesSaver;
 import uk.me.mantas.eternity.save.SaveBackups;
+import uk.me.mantas.eternity.save.SaveInfoXml;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.SharpSerializer;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
@@ -55,7 +55,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
 
-import static org.joox.JOOX.$;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 import static uk.me.mantas.eternity.EKUtils.findComponent;
@@ -173,14 +172,14 @@ public class ChangesSaverTest extends TestHarness {
 			FileUtils.readFileToByteArray(new File(saveDirectory, "saveinfo.xml"));
 
 		assertEquals(-17, saveinfoBytes[0]);
-		final Match xml = $(new String(EKUtils.removeBOM(saveinfoBytes), "UTF-8"));
-		assertEquals("TEST", xml.find("Simple[name='UserSaveName']").attr("value"));
+		final Map<String, String> xml = SaveInfoXml.read(saveinfoBytes);
+		assertEquals("TEST", xml.get("UserSaveName"));
 
 		// The load list reads these from saveinfo.xml, so they follow the edit --
 		// in the game's own spelling: .NET writes a Boolean as True or False,
 		// and the editor's copy arrives as true.
-		assertEquals("StoryTime", xml.find("Simple[name='Difficulty']").attr("value"));
-		assertEquals("True", xml.find("Simple[name='TrialOfIron']").attr("value"));
+		assertEquals("StoryTime", xml.get("Difficulty"));
+		assertEquals("True", xml.get("TrialOfIron"));
 
 		final File mobileObjectsFile = new File(saveDirectory, "MobileObjects.save");
 		final SharpSerializer deserializer =
@@ -701,9 +700,9 @@ public class ChangesSaverTest extends TestHarness {
 					.put("InGameGlobal", new JSONObject())));
 
 		final File writtenDir = new ChangesSaver(request).saveChanges();
-		final Match saveinfo = $(new File(writtenDir, "saveinfo.xml"));
-		assertEquals("Newcomer", saveinfo.find("Simple[name='PlayerName']").attr("value"));
-		assertEquals("NAMED", saveinfo.find("Simple[name='UserSaveName']").attr("value"));
+		final Map<String, String> saveinfo = SaveInfoXml.read(new File(writtenDir, "saveinfo.xml"));
+		assertEquals("Newcomer", saveinfo.get("PlayerName"));
+		assertEquals("NAMED", saveinfo.get("UserSaveName"));
 	}
 
 	private enum Enum {ONE, TWO}
@@ -893,8 +892,8 @@ public class ChangesSaverTest extends TestHarness {
 		try (final ZipFile zip = new ZipFile(archive)) {
 			zip.extractAll(unpacked.getAbsolutePath());
 		}
-		final Match info = $(new File(unpacked, "saveinfo.xml"));
-		assertEquals("SECOND SAVE", info.find("Simple[name='UserSaveName']").attr("value"));
+		final Map<String, String> info = SaveInfoXml.read(new File(unpacked, "saveinfo.xml"));
+		assertEquals("SECOND SAVE", info.get("UserSaveName"));
 
 		final List<SaveBackups.Backup> backups = SaveBackups.forThisProcess().list();
 		assertEquals(1, backups.size());

@@ -987,10 +987,11 @@ the game.
     is *for* is one older than the Unity change, and the only copy on this
     machine is current. Treat "an old Steam or GOG build reads the converted
     save" as reasoned from the format rather than measured.
-- **Save validation** (`save/SaveValidator`, a strip above the views that is
-  invisible until something is actually wrong): the invariants this project
-  learned the hard way, asserted against the save rather than discovered
-  in-game.
+- **Save validation** (`serializer/PacketInvariants`, surfaced via a strip above
+  the views that is invisible until something is actually wrong): the invariants
+  this project learned the hard way, asserted directly on the property tree
+  both when a save is opened (`DeserializedPackets.initialBreaches()`) and
+  before any write (`DeserializedPackets.checkWritable()`).
   - **Where it runs is the whole point.** Every manager re-opens the save
     through `SavedGameOpener` after applying, so the opener is the choke point
     where a structural mistake the *editor* made surfaces at once. The item-

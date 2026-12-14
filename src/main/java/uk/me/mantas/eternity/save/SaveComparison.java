@@ -41,11 +41,6 @@ import uk.me.mantas.eternity.serializer.properties.Property;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 
-import javax.xml.stream.XMLInputFactory;
-import javax.xml.stream.XMLStreamConstants;
-import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamReader;
-import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -261,7 +256,8 @@ public final class SaveComparison {
 			}
 
 			try {
-				final Optional<DeserializedPackets> read = new PacketDeserializer(world).deserializeEvenIfShort();
+				final Optional<DeserializedPackets> read =
+					new PacketDeserializer(world).deserializeReadOnlyEvenIfShort();
 				if (!read.isPresent()) {
 					return new Side(directory, new ArrayList<>(), info
 						, "The world state of " + label(info, directory) + " could not be read at all.");
@@ -318,38 +314,16 @@ public final class SaveComparison {
 
 	/** Every simple value saveinfo.xml holds, by name. */
 	static Map<String, String> readInfo (final File file) {
-		final Map<String, String> info = new LinkedHashMap<>();
 		if (!file.isFile()) {
-			return info;
+			return new LinkedHashMap<>();
 		}
 
 		try {
-			final byte[] bytes = EKUtils.removeBOM(FileUtils.readFileToByteArray(file));
-			final XMLInputFactory factory = XMLInputFactory.newInstance();
-			factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-			factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-
-			final XMLStreamReader reader = factory.createXMLStreamReader(new ByteArrayInputStream(bytes), "UTF-8");
-			try {
-				while (reader.hasNext()) {
-					if (reader.next() == XMLStreamConstants.START_ELEMENT
-						&& "Simple".equals(reader.getLocalName())) {
-
-						final String name = reader.getAttributeValue(null, "name");
-						final String value = reader.getAttributeValue(null, "value");
-						if (name != null && value != null) {
-							info.put(name, value);
-						}
-					}
-				}
-			} finally {
-				reader.close();
-			}
-		} catch (final IOException | XMLStreamException e) {
+			return SaveInfoXml.read(file);
+		} catch (final IOException e) {
 			logger.error("Unable to read %s: %s%n", file.getAbsolutePath(), e.getMessage());
+			return new LinkedHashMap<>();
 		}
-
-		return info;
 	}
 
 	// ------------------------------------------------------------- the whole
@@ -730,13 +704,6 @@ public final class SaveComparison {
 		CONTAINERS.put("CraftingInventory", "Crafting bag");
 	}
 
-	// The game's slot names, as the Inventory tab's paper doll shows them.
-	private static final String[] SLOT_NAMES = {
-		"head", "neck", "chest", "hands", "right-hand ring", "left-hand ring"
-		, "cape", "feet", "waist", "grimoire", "pet"};
-
-	private static final String[] SETS = {"I", "II", "III", "IV"};
-
 	/** Where one item is: whose, in what, and how many. */
 	private static final class Place {
 		final String holder;
@@ -824,7 +791,7 @@ public final class SaveComparison {
 			for (int i = 0; i < worn.size(); i++) {
 				final String guid = worn.get(i).toLowerCase(Locale.ROOT);
 				if (names.containsKey(guid)) {
-					places.put(guid, new Place(holder, i < SLOT_NAMES.length ? SLOT_NAMES[i] : "slot " + i
+					places.put(guid, new Place(holder, EquipmentSlots.label(i)
 						, false, 1, baseItem(null, names.get(guid))));
 				}
 			}
@@ -833,8 +800,7 @@ public final class SaveComparison {
 			for (int i = 0; i < held.size(); i++) {
 				final String guid = held.get(i).toLowerCase(Locale.ROOT);
 				if (names.containsKey(guid)) {
-					final String set = i / 2 < SETS.length ? SETS[i / 2] : String.valueOf(i / 2 + 1);
-					places.put(guid, new Place(holder, "weapon set " + set + (i % 2 == 0 ? ", main hand" : ", off hand")
+					places.put(guid, new Place(holder, EquipmentSlots.weaponHandPlace(i)
 						, false, 1, baseItem(null, names.get(guid))));
 				}
 			}

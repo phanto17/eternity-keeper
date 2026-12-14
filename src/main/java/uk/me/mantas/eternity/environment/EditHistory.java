@@ -21,12 +21,11 @@ package uk.me.mantas.eternity.environment;
 
 import org.apache.commons.io.FileUtils;
 import uk.me.mantas.eternity.Logger;
+import uk.me.mantas.eternity.io.AtomicFiles;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -355,12 +354,7 @@ public class EditHistory {
 	}
 
 	private static void moveOver (final File from, final File to) throws IOException {
-		try {
-			Files.move(from.toPath(), to.toPath()
-				, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-		} catch (final AtomicMoveNotSupportedException e) {
-			Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
-		}
+		AtomicFiles.moveReplace(from, to);
 	}
 
 	private static void discard (final Deque<Step> steps) {

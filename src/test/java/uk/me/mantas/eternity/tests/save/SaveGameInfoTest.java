@@ -20,8 +20,6 @@
 package uk.me.mantas.eternity.tests.save;
 
 import org.apache.commons.io.FileUtils;
-import org.joda.time.DateTime;
-import org.joda.time.DateTimeZone;
 import org.junit.Test;
 import uk.me.mantas.eternity.save.SaveGameInfo;
 import uk.me.mantas.eternity.tests.TestHarness;
@@ -29,6 +27,8 @@ import uk.me.mantas.eternity.tests.TestHarness;
 import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Map;
 
@@ -140,7 +140,8 @@ public class SaveGameInfoTest extends TestHarness {
 			new String[]{pngData, pngData}
 			, info.portraits.toArray(new String[info.portraits.size()]));
 
-		assertEquals(new DateTime(2015, 5, 10, 15, 44, 52, DateTimeZone.UTC), info.timestamp);
+		assertEquals(
+			LocalDateTime.of(2015, 5, 10, 15, 44, 52).toInstant(ZoneOffset.UTC), info.timestamp);
 	}
 
 	private File getMockSaveFolder () {

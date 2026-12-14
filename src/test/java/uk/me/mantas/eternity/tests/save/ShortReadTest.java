@@ -147,7 +147,7 @@ public class ShortReadTest extends TestHarness {
 	 *
 	 * @return the damaged file's bytes, to show that nothing wrote over them
 	 */
-	static byte[] cutShort (final File file, final String lost) throws IOException {
+	public static byte[] cutShort (final File file, final String lost) throws IOException {
 		final DeserializedPackets read = new PacketDeserializer(file).deserialize().get();
 		final List<Property> packets = new ArrayList<>(read.getPackets());
 		final Property victim = packets.stream()

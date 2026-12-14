@@ -22,8 +22,6 @@ package uk.me.mantas.eternity.handlers;
 import org.cef.browser.CefBrowser;
 import org.cef.callback.CefQueryCallback;
 import org.cef.handler.CefMessageRouterHandlerAdapter;
-import org.joda.time.format.DateTimeFormat;
-import org.joda.time.format.DateTimeFormatter;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import uk.me.mantas.eternity.Logger;
@@ -35,15 +33,18 @@ import uk.me.mantas.eternity.save.SaveGameInfo;
 
 import java.io.File;
 import java.io.IOException;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 public class ListSavedGames extends CefMessageRouterHandlerAdapter {
 	private static final Logger logger = Logger.getLogger(ListSavedGames.class);
 
-	private static final DateTimeFormatter dateFormatter =
-		DateTimeFormat.forPattern("yyyy-MM-dd HH:mm:ss").withZoneUTC();
+	private static final DateTimeFormatter DATE_FORMATTER =
+		DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT).withZone(ZoneOffset.UTC);
 
 	@Override
 	public boolean onQuery (
@@ -158,9 +159,9 @@ public class ListSavedGames extends CefMessageRouterHandlerAdapter {
 			.put("sceneTitle", saveInfo.sceneTitle)
 			.put("chapter", saveInfo.chapter)
 			.put("trialOfIron", saveInfo.trialOfIron)
-			.put("date", dateFormatter.print(saveInfo.timestamp))
+			.put("date", saveInfo.timestamp == null ? "" : DATE_FORMATTER.format(saveInfo.timestamp))
 			.put("timestampMillis", saveInfo.timestamp == null
-				? JSONObject.NULL : saveInfo.timestamp.getMillis())
+				? JSONObject.NULL : saveInfo.timestamp.toEpochMilli())
 			.put("userSaveName", saveInfo.userSaveName)
 			.put("difficulty", saveInfo.difficulty)
 			.put("screenshot", saveInfo.screenshot)

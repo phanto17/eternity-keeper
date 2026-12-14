@@ -29,18 +29,13 @@ import java.util.HashSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
-import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
-import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
-import uk.me.mantas.eternity.serializer.properties.MultiDimensionalArrayProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
+import uk.me.mantas.eternity.serializer.properties.PropertyTree;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
-import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -131,79 +126,22 @@ public final class GuidRemap {
 		final Map<String, UUID> byKey = new HashMap<>();
 		remap.forEach((id, fresh) -> byKey.put(id.toLowerCase(), fresh));
 
-		// Flat-copied reference stubs share child lists, so an identity set
-		// guards against rewriting (or counting) one twice.
-		final Set<Property> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-		int rewrites = 0;
-		for (final Property packet : packets) {
-			rewrites += rewrite(packet, byKey, visited);
-		}
+		final int[] rewrites = {0};
+		PropertyTree.walkAll(packets, property -> {
+			if (!(property instanceof SimpleProperty)) {
+				return;
+			}
 
-		return rewrites;
-	}
-
-	private static int rewrite (
-		final Property property, final Map<String, UUID> remap, final Set<Property> visited) {
-
-		if (property == null || !visited.add(property)) {
-			return 0;
-		}
-
-		if (property instanceof SimpleProperty) {
 			final Object value = ((SimpleProperty) property).obj;
-			if (value instanceof UUID && remap.containsKey(value.toString().toLowerCase())) {
-				Property.update(property, remap.get(value.toString().toLowerCase()));
-				return 1;
+			if (value instanceof UUID && byKey.containsKey(value.toString().toLowerCase())) {
+				Property.update(property, byKey.get(value.toString().toLowerCase()));
+				rewrites[0]++;
+			} else if (value instanceof String && byKey.containsKey(((String) value).toLowerCase())) {
+				Property.update(property, byKey.get(((String) value).toLowerCase()).toString());
+				rewrites[0]++;
 			}
+		});
 
-			if (value instanceof String && remap.containsKey(((String) value).toLowerCase())) {
-				Property.update(property, remap.get(((String) value).toLowerCase()).toString());
-				return 1;
-			}
-
-			return 0;
-		}
-
-		int rewrites = 0;
-		if (property instanceof SingleDimensionalArrayProperty) {
-			for (final Object item : ((SingleDimensionalArrayProperty) property).items) {
-				if (item instanceof Property) {
-					rewrites += rewrite((Property) item, remap, visited);
-				}
-			}
-		}
-
-		if (property instanceof MultiDimensionalArrayProperty) {
-			for (final MultiDimensionalArrayProperty.MultiDimensionalArrayItem item
-				: ((MultiDimensionalArrayProperty) property).items) {
-
-				if (item != null) {
-					rewrites += rewrite(item.value, remap, visited);
-				}
-			}
-		}
-
-		if (property instanceof CollectionProperty) {
-			for (final Property item : ((CollectionProperty) property).items) {
-				rewrites += rewrite(item, remap, visited);
-			}
-		}
-
-		if (property instanceof DictionaryProperty) {
-			for (final Map.Entry<Property, Property> entry : ((DictionaryProperty) property).items) {
-				if (entry != null) {
-					rewrites += rewrite(entry.getKey(), remap, visited);
-					rewrites += rewrite(entry.getValue(), remap, visited);
-				}
-			}
-		}
-
-		if (property instanceof ComplexProperty) {
-			for (final Property sub : ((ComplexProperty) property).properties) {
-				rewrites += rewrite(sub, remap, visited);
-			}
-		}
-
-		return rewrites;
+		return rewrites[0];
 	}
 }

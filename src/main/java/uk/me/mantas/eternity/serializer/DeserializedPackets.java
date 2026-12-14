@@ -23,19 +23,18 @@ import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.environment.State;
 import uk.me.mantas.eternity.factory.SharpSerializerFactory;
+import uk.me.mantas.eternity.io.AtomicFiles;
 import uk.me.mantas.eternity.serializer.properties.Property;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 public class DeserializedPackets {
 	private static final Logger logger = Logger.getLogger(DeserializedPackets.class);
@@ -55,8 +54,11 @@ public class DeserializedPackets {
 	// What these packets already contradicted about themselves when they were
 	// read, or put together. Taken then because every writer edits them in
 	// place: by the time they are written, only what was noted here tells an
-	// edit's own mistake apart from one the file came with.
-	private final Set<String> baseline = new HashSet<>();
+	// edit's own mistake apart from one the file came with. Read-only reads
+	// skip this scan and cannot be written.
+	private final boolean readOnly;
+	private final List<PacketInvariants.Breach> initialBreaches;
+	private final Map<String, Integer> baseline = new HashMap<>();
 
 	/**
 	 * Packets put together in memory: never read, so nothing is missing from
@@ -65,7 +67,7 @@ public class DeserializedPackets {
 	 * edit's.
 	 */
 	public DeserializedPackets (final List<Property> packets, final SimpleProperty count) {
-		this(packets, count, null, packets.size());
+		this(packets, count, null, packets.size(), false);
 	}
 
 	/**
@@ -78,16 +80,47 @@ public class DeserializedPackets {
 		, final String source
 		, final int declared) {
 
+		this(packets, count, source, declared, false);
+	}
+
+	DeserializedPackets (
+		final List<Property> packets
+		, final SimpleProperty count
+		, final String source
+		, final int declared
+		, final boolean readOnly) {
+
 		this.packets = packets;
 		this.count = count;
 		this.source = source;
 		this.declared = declared;
 		this.read = packets.size();
+		this.readOnly = readOnly;
 		sharpSerializer = Environment.getInstance().factory().sharpSerializer();
 
-		for (final PacketInvariants.Breach breach : PacketInvariants.check(packets, count)) {
-			baseline.add(breach.signature);
+		if (readOnly) {
+			this.initialBreaches = Collections.emptyList();
+		} else {
+			// A short read's count is checked separately as SHORT_READ, not
+			// duplicated as OBJECT_COUNT.
+			final List<PacketInvariants.Breach> initial =
+				PacketInvariants.check(packets, isWhole() ? count : null);
+
+			this.initialBreaches = Collections.unmodifiableList(initial);
+			for (final PacketInvariants.Breach breach : initial) {
+				baseline.merge(breach.signature, 1, Integer::sum);
+			}
 		}
+	}
+
+	/** What these packets already contradicted when read (empty for read-only reads). */
+	public List<PacketInvariants.Breach> initialBreaches () {
+		return initialBreaches;
+	}
+
+	/** Whether this read skipped write-baseline validation and refuses writes. */
+	public boolean isReadOnly () {
+		return readOnly;
 	}
 
 	public List<Property> getPackets () {
@@ -181,13 +214,7 @@ public class DeserializedPackets {
 			// An Apply being recorded keeps what it replaces, so it can be
 			// undone; one that cannot be kept is not written.
 			keepForUndo(target);
-
-			try {
-				Files.move(writing.toPath(), target.toPath()
-					, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-			} catch (final AtomicMoveNotSupportedException e) {
-				Files.move(writing.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-			}
+			AtomicFiles.moveReplace(writing, target);
 		} finally {
 			if (writing.exists() && !writing.delete()) {
 				writing.deleteOnExit();
@@ -223,6 +250,11 @@ public class DeserializedPackets {
 	// not before. The leading count is not the writer's to keep: it is set
 	// here, to what the file is about to hold (invariant 5).
 	private void checkWritable (final String name) throws WriteRefusedException {
+		if (readOnly) {
+			throw new WriteRefusedException(
+				"These packets were read for looking only and cannot be written.");
+		}
+
 		final Optional<ShortReadException> shortRead = shortRead();
 		if (shortRead.isPresent()) {
 			throw shortRead.get();
@@ -232,10 +264,14 @@ public class DeserializedPackets {
 			Property.update(count, packets.size());
 		}
 
+		final Map<String, Integer> allowed = new HashMap<>(baseline);
 		final List<String> fresh = new ArrayList<>();
 		for (final PacketInvariants.Breach breach : PacketInvariants.check(packets, count)) {
-			if (!baseline.contains(breach.signature)) {
-				fresh.add(breach.detail);
+			final int left = allowed.getOrDefault(breach.signature, 0);
+			if (left > 0) {
+				allowed.put(breach.signature, left - 1);
+			} else {
+				fresh.add(breach.describe());
 			}
 		}
 

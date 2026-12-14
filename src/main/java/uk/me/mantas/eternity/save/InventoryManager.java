@@ -117,7 +117,6 @@ public class InventoryManager {
 
 	/** The equipment component's fixed slot array, addressed by index. */
 	public static final String EQUIPMENT = "Equipment";
-	private static final int EQUIPMENT_SLOTS = 11;
 
 	/** One item's desired final state, relative to where it is now. */
 	public static final class Change {
@@ -451,8 +450,6 @@ public class InventoryManager {
 	private static final Set<String> INFINITE_STACKING =
 		new HashSet<>(java.util.Arrays.asList("StashInventory", "CraftingInventory"));
 
-	private static final String[] ROMAN = {"I", "II", "III", "IV", "V", "VI"};
-
 	/**
 	 * The first of the game's rules the edited save would break, judged on
 	 * where everything has ended up. Each is one the game itself enforces
@@ -545,8 +542,7 @@ public class InventoryManager {
 			final Optional<ItemCatalog.Entry> entry = catalogEntryOf(save, put.item);
 
 			if (!put.weaponSet) {
-				final String flag = put.index < EQUIPMENT_SLOT_FLAGS.length
-					? EQUIPMENT_SLOT_FLAGS[put.index] : "";
+				final String flag = EquipmentSlots.flag(put.index);
 
 				if (entry.isPresent() && !flag.isEmpty() && !entry.get().slots.contains(flag)) {
 					return Optional.of(name + " cannot be worn in that slot.");
@@ -556,10 +552,10 @@ public class InventoryManager {
 			}
 
 			final int set = put.index / 2;
-			final int usable = 2 + intStat(wearer.get(), "BonusWeaponSets");
+			final int usable = EquipmentSlots.BASE_WEAPON_SETS + intStat(wearer.get(), "BonusWeaponSets");
 			if (set >= usable) {
 				return Optional.of(String.format("%s has not unlocked weapon set %s."
-					, characterName(wearer.get()), set < ROMAN.length ? ROMAN[set] : "" + (set + 1)));
+					, characterName(wearer.get()), EquipmentSlots.weaponSetRoman(set)));
 			}
 
 			final boolean offHand = put.index % 2 == 1;
@@ -596,12 +592,6 @@ public class InventoryManager {
 
 		return Optional.empty();
 	}
-
-	// EquipmentSet.SerializedEquipment order, the flag each slot asks for.
-	private static final String[] EQUIPMENT_SLOT_FLAGS = {
-		"HeadSlot", "NeckSlot", "ArmorSlot", "HandSlot", "RingRightHandSlot"
-		, "RingLeftHandSlot", "", "FeetSlot", "WaistSlot", "GrimoireSlot", "PetSlot"
-	};
 
 	private static boolean isTwoHanded (final Optional<ItemCatalog.Entry> entry) {
 		return entry.isPresent() && entry.get().slots.contains("BothPrimaryAndSecondarySlot");
@@ -706,7 +696,7 @@ public class InventoryManager {
 		final int slotIndex = change.toEquipmentSlot >= 0
 			? change.toEquipmentSlot : change.fromEquipmentSlot;
 
-		if (!change.weaponSet && slotIndex >= EQUIPMENT_SLOTS) {
+		if (!change.weaponSet && slotIndex >= EquipmentSlots.COUNT) {
 			logger.error("Equipment slot %d is out of range.%n", slotIndex);
 			return false;
 		}

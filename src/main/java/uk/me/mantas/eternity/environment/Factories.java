@@ -18,7 +18,6 @@
 
 package uk.me.mantas.eternity.environment;
 
-import uk.me.mantas.eternity.factory.FileFactory;
 import uk.me.mantas.eternity.factory.PacketDeserializerFactory;
 import uk.me.mantas.eternity.factory.SharpSerializerFactory;
 
@@ -26,8 +25,6 @@ public class Factories {
 	Factories () {}
 	private final SharpSerializerFactory sharpSerializerFactory = new SharpSerializerFactory();
 	public SharpSerializerFactory sharpSerializer () { return sharpSerializerFactory; }
-	private final FileFactory fileFactory = new FileFactory();
-	public FileFactory fileFactory () { return fileFactory; }
 	private final PacketDeserializerFactory packetDeserializer = new PacketDeserializerFactory();
 	public PacketDeserializerFactory packetDeserializer () { return packetDeserializer; }
 }

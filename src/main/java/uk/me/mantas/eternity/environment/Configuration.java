@@ -20,15 +20,12 @@ package uk.me.mantas.eternity.environment;
 
 import com.google.common.collect.ImmutableList;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 public class Configuration {
 	Configuration () {}
-
-	public static final int LEGACY_EXE_SIZE = 0x17400;
 
 	private List<String> usefulGlobals =
 		ImmutableList.of("GameState", "WorldTime", "GlobalVariables", "Stronghold");

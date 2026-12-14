@@ -26,6 +26,7 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
+import uk.me.mantas.eternity.io.AtomicFiles;
 import uk.me.mantas.eternity.serializer.SerializerFormat;
 
 import java.io.ByteArrayOutputStream;
@@ -33,14 +34,10 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * Converts a save between the two ways Unity has named its core assembly, by
@@ -135,6 +132,16 @@ public class SaveConverter {
 		}
 	}
 
+	private static final class RewriteResult {
+		final byte[] bytes;
+		final int replacements;
+
+		RewriteResult (final byte[] bytes, final int replacements) {
+			this.bytes = bytes;
+			this.replacements = replacements;
+		}
+	}
+
 	private SaveConverter () {}
 
 	// ---- the rewrite --------------------------------------------------------
@@ -146,6 +153,12 @@ public class SaveConverter {
 	 * fall back to the converter that deserializes.
 	 */
 	public static Optional<byte[]> rewrite (final byte[] contents, final Format target) {
+		return rewriteWithCount(contents, target).map(result -> result.bytes);
+	}
+
+	private static Optional<RewriteResult> rewriteWithCount (
+		final byte[] contents, final Format target) {
+
 		final byte[] needle = target == Format.LEGACY ? MODERN_MODULE : LEGACY_MODULE;
 		final byte[] replacement = target == Format.LEGACY ? LEGACY_MODULE : MODERN_MODULE;
 
@@ -172,10 +185,10 @@ public class SaveConverter {
 		}
 
 		if (frames.isEmpty()) {
-			return Optional.of(contents);
+			return Optional.of(new RewriteResult(contents, 0));
 		}
 
-		return Optional.of(apply(contents, frames, needle, replacement));
+		return Optional.of(new RewriteResult(apply(contents, frames, needle, replacement), frames.size()));
 	}
 
 	/**
@@ -371,12 +384,12 @@ public class SaveConverter {
 			}
 
 			final byte[] contents = FileUtils.readFileToByteArray(file);
-			final Optional<byte[]> rewritten = rewrite(contents, target);
+			final Optional<RewriteResult> rewritten = rewriteWithCount(contents, target);
 
 			if (rewritten.isPresent()) {
-				FileUtils.writeByteArrayToFile(destination, rewritten.get());
+				FileUtils.writeByteArrayToFile(destination, rewritten.get().bytes);
 				converted++;
-				replacements += countReplacements(contents, target);
+				replacements += rewritten.get().replacements;
 				continue;
 			}
 
@@ -442,8 +455,7 @@ public class SaveConverter {
 				throw new IOException("Cannot create " + destinationFolder.getAbsolutePath());
 			}
 
-			final File partial = new File(destinationFolder,
-				output.getName() + "." + UUID.randomUUID().toString().replace("-", "").substring(0, 8) + ".converting");
+			final File partial = AtomicFiles.siblingTemp(output, ".converting");
 			try {
 				try (final ZipFile outZip = new ZipFile(partial)) {
 					outZip.addFiles(
@@ -454,12 +466,7 @@ public class SaveConverter {
 					throw new IOException("Nothing was written for " + output.getName());
 				}
 
-				try {
-					Files.move(partial.toPath(), output.toPath()
-						, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-				} catch (final AtomicMoveNotSupportedException e) {
-					Files.move(partial.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING);
-				}
+				AtomicFiles.moveReplace(partial, output);
 			} finally {
 				if (partial.exists() && !partial.delete()) {
 					partial.deleteOnExit();
@@ -474,25 +481,6 @@ public class SaveConverter {
 	}
 
 	// ---- plumbing -----------------------------------------------------------
-
-	/** How many type strings the rewrite moved, for the report the user sees. */
-	private static int countReplacements (final byte[] before, final Format target) {
-		final byte[] needle = target == Format.LEGACY ? MODERN_MODULE : LEGACY_MODULE;
-
-		int count = 0;
-		int at = indexOf(before, needle, 0);
-
-		while (at >= 0) {
-			final int end = at + needle.length;
-			if (!(target == Format.MODERN && startsWith(before, end, MODULE_SUFFIX))) {
-				count++;
-			}
-
-			at = indexOf(before, needle, end);
-		}
-
-		return count;
-	}
 
 	private static byte[] readFromArchive (final File archive, final String entryName)
 		throws IOException {

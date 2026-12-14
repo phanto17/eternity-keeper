@@ -39,9 +39,6 @@ Eternity is a trademark of its respective owners.
 | JSON in Java (org.json) | 20250517 | Public domain |
 | Apache Commons IO | 2.22.0 | Apache 2.0 |
 | zip4j | 2.11.6 | Apache 2.0 |
-| jOOX | 1.3.0 | Apache 2.0 |
-| jOOλ | 0.9.6 | Apache 2.0 |
-| Joda-Time | 2.7 | Apache 2.0 |
 | Guava, failureaccess, listenablefuture | 33.7.2-jre | Apache 2.0 |
 | Error Prone annotations | 2.50.0 | Apache 2.0 |
 | J2ObjC annotations | 3.1 | Apache 2.0 |

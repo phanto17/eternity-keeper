@@ -26,13 +26,11 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import java.io.BufferedInputStream;
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -297,30 +295,7 @@ public final class GameLanguage {
 	// Every failure is "no setting": no reg command at all means this is not
 	// Windows, and no such key means the game has never been started here.
 	private static Optional<String> askRegistry () {
-		final List<String> output = new ArrayList<>();
-
-		try {
-			final Process process = new ProcessBuilder("reg", "query", KEY, "/f", VALUE)
-				.redirectErrorStream(true)
-				.start();
-
-			try (final BufferedReader reader = new BufferedReader(
-				new InputStreamReader(process.getInputStream()))) {
-
-				String line;
-				while ((line = reader.readLine()) != null) {
-					output.add(line);
-				}
-			}
-
-			process.waitFor();
-		} catch (final IOException e) {
-			return Optional.empty();
-		} catch (final InterruptedException e) {
-			Thread.currentThread().interrupt();
-			return Optional.empty();
-		}
-
+		final List<String> output = WindowsRegistry.query(KEY, "/f", VALUE);
 		final Optional<String> name = parse(output);
 		name.ifPresent(found -> logger.info("The game is set to '%s'.%n", found));
 		return name;

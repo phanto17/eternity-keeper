@@ -20,8 +20,6 @@ package uk.me.mantas.eternity.environment;
 
 import uk.me.mantas.eternity.handlers.ListSavedGames.SaveInfoLister;
 
-import java.io.File;
-
 public class State {
 	State () {}
 

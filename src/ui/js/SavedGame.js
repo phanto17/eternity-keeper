@@ -770,6 +770,8 @@ var SavedGame = function () {
 		, UNRESOLVED_EQUIPMENT: 'A worn item has no object of its own'
 		, OBJECT_COUNT: 'The file\'s object count is wrong'
 		, SHORT_READ: 'Part of the file could not be read'
+		, TYPE_MISMATCH: 'A property holds a value of the wrong type'
+		, LIST_CAPACITY: 'A list\'s capacity is smaller than its item count'
 	};
 
 	var populateValidation = validation => {

@@ -18,23 +18,18 @@
 
 package uk.me.mantas.eternity.save;
 
-import net.lingala.zip4j.ZipFile;
-import net.lingala.zip4j.model.FileHeader;
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.io.IOUtils;
-import org.joox.Match;
 import org.json.JSONException;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.environment.AppPaths;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.EnumMap;
@@ -42,8 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongSupplier;
-
-import static org.joox.JOOX.$;
 
 /**
  * Copies of the player's saves, taken before the editor changes or removes a
@@ -153,13 +146,13 @@ public class SaveBackups {
 		try {
 			FileUtils.copyFile(save, copy);
 
-			final Match info = saveInfo(copy);
+			final Map<String, String> info = saveInfo(copy);
 			final JSONObject record = new JSONObject();
 			record.put("original", save.getCanonicalPath());
 			record.put("reason", reason.name());
 			record.put("time", time);
-			record.put("userSaveName", info == null ? "" : info.find("Simple[name='UserSaveName']").attr("value"));
-			record.put("sceneTitle", info == null ? "" : info.find("Simple[name='SceneTitle']").attr("value"));
+			record.put("userSaveName", info.getOrDefault("UserSaveName", ""));
+			record.put("sceneTitle", info.getOrDefault("SceneTitle", ""));
 			FileUtils.writeStringToFile(new File(folder, RECORD), record.toString(), StandardCharsets.UTF_8);
 		} catch (final IOException | RuntimeException e) {
 			FileUtils.deleteQuietly(folder);
@@ -274,20 +267,13 @@ public class SaveBackups {
 		}
 	}
 
-	/** saveinfo.xml straight out of the .savegame, or null if it has none. */
-	private static Match saveInfo (final File save) {
-		try (final ZipFile zip = new ZipFile(save)) {
-			final FileHeader header = zip.getFileHeader("saveinfo.xml");
-			if (header == null) {
-				return null;
-			}
-
-			try (final InputStream in = zip.getInputStream(header)) {
-				return $(new String(EKUtils.removeBOM(IOUtils.toByteArray(in)), StandardCharsets.UTF_8));
-			}
+	/** saveinfo.xml straight out of the .savegame, or empty if it has none. */
+	private static Map<String, String> saveInfo (final File save) {
+		try {
+			return SaveInfoXml.readFromArchive(save);
 		} catch (final IOException | RuntimeException e) {
 			logger.error("Could not read the name of %s: %s%n", save.getAbsolutePath(), e.getMessage());
-			return null;
+			return Collections.emptyMap();
 		}
 	}
 }

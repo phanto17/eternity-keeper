@@ -34,6 +34,7 @@ import uk.me.mantas.eternity.game.EternityDateTime;
 import uk.me.mantas.eternity.game.EternityTimeInterval;
 import uk.me.mantas.eternity.handlers.SaveChanges;
 import uk.me.mantas.eternity.handlers.SaveWriteRequestAdapter;
+import uk.me.mantas.eternity.io.AtomicFiles;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
@@ -45,9 +46,6 @@ import uk.me.mantas.eternity.serializer.properties.*;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -292,12 +290,7 @@ public class ChangesSaver implements Runnable {
 				SaveBackups.forThisProcess().backup(saveFile, SaveBackups.Reason.OVERWRITE);
 			}
 
-			try {
-				Files.move(saving.toPath(), saveFile.toPath()
-					, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-			} catch (final AtomicMoveNotSupportedException e) {
-				Files.move(saving.toPath(), saveFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-			}
+			AtomicFiles.moveReplace(saving, saveFile);
 
 			logger.info("Successfully packaged save game: %s%n", saveFile.getAbsolutePath());
 		} finally {

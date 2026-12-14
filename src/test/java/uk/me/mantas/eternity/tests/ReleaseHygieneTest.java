@@ -18,10 +18,14 @@
 
 package uk.me.mantas.eternity.tests;
 
-import org.joox.Match;
 import org.junit.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 import uk.me.mantas.eternity.environment.AppVersion;
 
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -30,7 +34,6 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.joox.JOOX.$;
 import static org.junit.Assert.*;
 
 /**
@@ -38,12 +41,38 @@ import static org.junit.Assert.*;
  * cannot drift before or after a release tag.
  */
 public class ReleaseHygieneTest extends TestHarness {
+	private static Document parsePom (final File pom) throws Exception {
+		final DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+		factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+		return factory.newDocumentBuilder().parse(pom);
+	}
+
+	private static String directChildText (final Document doc, final String tag) {
+		final NodeList children = doc.getDocumentElement().getChildNodes();
+		for (int i = 0; i < children.getLength(); i++) {
+			final Node node = children.item(i);
+			if (node.getNodeType() == Node.ELEMENT_NODE && tag.equals(node.getNodeName())) {
+				return node.getTextContent().trim();
+			}
+		}
+
+		fail("missing <" + tag + "> directly under <project>");
+		return "";
+	}
+
+	private static String firstTagText (final Document doc, final String tag) {
+		final NodeList nodes = doc.getElementsByTagName(tag);
+		assertTrue("missing <" + tag + ">", nodes.getLength() > 0);
+		return nodes.item(0).getTextContent().trim();
+	}
+
 	@Test
 	public void appVersionMatchesPomXml () throws Exception {
 		final File pom = new File("pom.xml");
 		assertTrue("run tests from eternity-keeper/", pom.isFile());
 
-		final String pomVersion = $(pom).child("version").text().trim();
+		final String pomVersion = directChildText(parsePom(pom), "version");
 		assertFalse(pomVersion.isEmpty());
 		assertEquals(pomVersion, AppVersion.current());
 
@@ -70,14 +99,14 @@ public class ReleaseHygieneTest extends TestHarness {
 
 	@Test
 	public void launcherNumericVersionMatchesPomVersion () throws Exception {
-		final Match pom = $(new File("pom.xml"));
-		final String pomVersion = pom.child("version").text().trim();
+		final Document pom = parsePom(new File("pom.xml"));
+		final String pomVersion = directChildText(pom, "version");
 		final String base = pomVersion.split("-", 2)[0];
 		final String[] parts = base.split("\\.");
 		assertEquals("expected major.minor.patch in pom.xml version: " + pomVersion, 3, parts.length);
 
 		final String expectedNumeric = base + ".0";
-		assertEquals(expectedNumeric, pom.find("fileVersion").text().trim());
-		assertEquals(expectedNumeric, pom.find("productVersion").text().trim());
+		assertEquals(expectedNumeric, firstTagText(pom, "fileVersion"));
+		assertEquals(expectedNumeric, firstTagText(pom, "productVersion"));
 	}
 }

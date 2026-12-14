@@ -23,70 +23,141 @@ import com.google.common.primitives.UnsignedInteger;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
-import uk.me.mantas.eternity.serializer.properties.MultiDimensionalArrayProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
+import uk.me.mantas.eternity.serializer.properties.PropertyTree;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 /**
- * What a packet file must not contradict about itself, read off the property
- * tree the serializer writes.
+ * What a packet file must not contradict about itself, read directly off the
+ * property tree the serializer writes.
  *
- * <p>{@code save/SaveValidator} checks the same things on an opened save, but
- * it reads the mirror objects the deserializer builds, and a write changes the
- * tree without touching those ({@code Property.update} sets the tree's value
- * and nothing else). So checking what is about to be written means reading the
- * tree itself: the leading count, each object's ID and InstanceID, the item
- * lists that must pair up, the GUIDs that must name an object in the file, and
- * the value every simple property holds.
+ * <p>This is the single validator for both reading (the validation strip shown
+ * when a save is opened) and writing ({@link DeserializedPackets#checkWritable}).
+ * Reading the property tree directly ensures every edit — which mutates the
+ * tree without updating mirror POJOs — is judged against the exact bytes the
+ * serializer is about to write:
  *
- * <p>That last one is invariant 2 made mechanical. The serializer writes a
- * value by the class it holds, not by the type the file declares, so a GUID
- * held as text is written as a string where sixteen bytes belong, a
- * {@code Long} as eight bytes where an int's four belong, and nothing after it
- * reads again. An enum may hold its plain number: it is written as that number
- * either way, which is how a constant the mirror enum does not know survives.
+ * <ul>
+ *   <li>The leading object count agrees with the packet list (invariant 5).</li>
+ *   <li>No two objects share an ObjectID.</li>
+ *   <li>Each object's {@code InstanceID.Guid} matches its own ObjectID.</li>
+ *   <li>{@code ItemList} and {@code SerializedItemList} have the same length
+ *       (invariant 6).</li>
+ *   <li>Every carried, worn, or equipped weapon GUID names an object in the
+ *       file.</li>
+ *   <li>Every {@code SimpleProperty} value fits its declared type (invariant 2).
+ *       An enum may hold its plain integer so unknown constants round-trip.</li>
+ *   <li>Every {@code CollectionProperty}'s {@code Capacity} is at least its
+ *       item count.</li>
+ *   <li>A file cut short reports {@link Kind#SHORT_READ} once rather than a
+ *       misleading count mismatch.</li>
+ * </ul>
  *
- * <p>A breach carries a signature, the same for the same problem whether it is
- * found in the file as read or as about to be written, so a writer can refuse
- * only what an edit newly got wrong. Real saves have their own: every mid-game
- * save has stores whose lists name items with no object of their own.
+ * <p>Each breach carries a stable {@link Breach#signature}, identical before
+ * and after an edit, so a writer refuses only what an edit newly broke. Real
+ * saves can carry pre-existing oddities (such as store lists naming items with
+ * no standalone packet), which belong to the save rather than the edit.
  */
 public final class PacketInvariants {
+	/** Category of invariant breach, shared with the UI validation strip. */
+	public enum Kind {
+		DUPLICATE_OBJECT_ID
+		, INSTANCE_ID_MISMATCH
+		, ITEM_LIST_LENGTH
+		, UNRESOLVED_ITEM
+		, UNRESOLVED_EQUIPMENT
+		, OBJECT_COUNT
+		, SHORT_READ
+		, TYPE_MISMATCH
+		, LIST_CAPACITY
+	}
+
 	/** One thing a file contradicts about itself. */
 	public static final class Breach {
+		public final Kind kind;
+		/** The object it is about, or empty for a whole-file problem. */
+		public final String objectName;
+		public final String objectID;
 		/** The same for the same problem, found before an edit or after it. */
 		public final String signature;
-		/** In words for the user. */
+		/** In words for the user, relative to {@link #objectName} when set. */
 		public final String detail;
 
-		Breach (final String signature, final String detail) {
+		Breach (
+			final Kind kind
+			, final String objectName
+			, final String objectID
+			, final String signature
+			, final String detail) {
+
+			this.kind = kind;
+			this.objectName = objectName == null ? "" : objectName;
+			this.objectID = objectID == null ? "" : objectID;
 			this.signature = signature;
 			this.detail = detail;
 		}
 
+		/** Full single-line description including the object name when present. */
+		public String describe () {
+			if (!objectName.isEmpty()) {
+				return objectName + ": " + detail;
+			}
+
+			if (!objectID.isEmpty() && kind != Kind.DUPLICATE_OBJECT_ID) {
+				return objectID + ": " + detail;
+			}
+
+			return detail;
+		}
+
 		@Override
 		public String toString () {
-			return detail;
+			return objectName.isEmpty()
+				? String.format("%s: %s", kind, detail)
+				: String.format("%s (%s): %s", kind, objectName, detail);
 		}
 	}
 
 	private static final String[] WORN = {"EquipmentSetSerialized", "WeaponSetsSerialized"};
 
 	private PacketInvariants () {}
+
+	/** A file that gave back fewer objects than its count promised, or nothing. */
+	public static Optional<Breach> shortRead (final DeserializedPackets packets) {
+		return packets == null
+			? Optional.empty()
+			: packets.shortRead().map(read -> new Breach(Kind.SHORT_READ, "", "", "SHORT_READ"
+				, String.format(
+					"only %d of the %d objects in %s could be read, so the editor will "
+						+ "not write this save: the rest would be lost"
+					, read.read, read.declared, read.file)));
+	}
+
+	/**
+	 * Everything a deserialized file contradicts, including a short read. A
+	 * short read is reported once as {@link Kind#SHORT_READ} rather than a
+	 * second time as {@link Kind#OBJECT_COUNT}.
+	 */
+	public static List<Breach> check (final DeserializedPackets packets) {
+		if (packets == null) {
+			return Collections.emptyList();
+		}
+
+		final List<Breach> breaches = new ArrayList<>();
+		shortRead(packets).ifPresent(breaches::add);
+		breaches.addAll(check(packets.getPackets(), breaches.isEmpty() ? packets.getCount() : null));
+		return breaches;
+	}
 
 	/** Everything {@code packets}, with {@code count} leading them, contradicts. */
 	public static List<Breach> check (final List<Property> packets, final SimpleProperty count) {
@@ -98,8 +169,8 @@ public final class PacketInvariants {
 		if (count != null && count.obj instanceof Number
 			&& ((Number) count.obj).intValue() != packets.size()) {
 
-			breaches.add(new Breach("COUNT", String.format(
-				"the file would say it holds %d objects and carry %d, so every read would stop early"
+			breaches.add(new Breach(Kind.OBJECT_COUNT, "", "", "COUNT", String.format(
+				"the file says it holds %d objects and carries %d, so every read stops early"
 				, ((Number) count.obj).intValue(), packets.size())));
 		}
 
@@ -120,15 +191,16 @@ public final class PacketInvariants {
 
 		for (final Map.Entry<String, Integer> id : ids.entrySet()) {
 			if (id.getValue() > 1) {
-				breaches.add(new Breach("DUPLICATE|" + id.getKey(), String.format(
-					"%d objects would share the ID %s, and the game drops all of them"
-					, id.getValue(), id.getKey())));
+				breaches.add(new Breach(Kind.DUPLICATE_OBJECT_ID, "", id.getKey()
+					, "DUPLICATE|" + id.getKey()
+					, String.format("%d objects share the ID %s, and the game drops all of them"
+						, id.getValue(), id.getKey())));
 			}
 		}
 
 		for (final ComplexProperty packet : objects) {
 			checkComponents(packet, ids, breaches);
-			checkTypes(packet, breaches);
+			checkTypesAndCapacities(packet, breaches);
 		}
 
 		return breaches;
@@ -137,8 +209,9 @@ public final class PacketInvariants {
 	private static void checkComponents (
 		final ComplexProperty packet, final Map<String, Integer> ids, final List<Breach> breaches) {
 
-		final String id = key(text(packet, "ObjectID"));
-		final String who = who(packet);
+		final String objectID = text(packet, "ObjectID");
+		final String objectName = text(packet, "ObjectName");
+		final String id = key(objectID);
 		final Optional<SingleDimensionalArrayProperty> components =
 			packet.findProperty("ComponentPackets");
 
@@ -165,9 +238,10 @@ public final class PacketInvariants {
 
 					final String value = String.valueOf(((SimpleProperty) guid.get()).obj);
 					if (!key(value).equals(id)) {
-						breaches.add(new Breach("INSTANCE|" + id, String.format(
-							"%s's InstanceID would be %s rather than its own ID, and the game "
-								+ "loads it by that and loses it", who, value)));
+						breaches.add(new Breach(Kind.INSTANCE_ID_MISMATCH, objectName, objectID
+							, "INSTANCE|" + id
+							, String.format("its InstanceID is %s rather than its own ID, and the "
+								+ "game loads it by that and loses it", value)));
 					}
 				}
 			}
@@ -178,17 +252,19 @@ public final class PacketInvariants {
 				&& size(items.get()) >= 0 && size(guids.get()) >= 0
 				&& size(items.get()) != size(guids.get())) {
 
-				breaches.add(new Breach("LENGTH|" + id + "|" + type, String.format(
-					"%s's %s would hold %d items but %d item IDs, and the two lists pair up by place"
-					, who, type, size(items.get()), size(guids.get()))));
+				breaches.add(new Breach(Kind.ITEM_LIST_LENGTH, objectName, objectID
+					, "LENGTH|" + id + "|" + type
+					, String.format("%s holds %d items but %d item IDs, and the two lists pair up "
+						+ "by place", type, size(items.get()), size(guids.get()))));
 			}
 
 			if (guids.isPresent()) {
 				for (final String guid : guids(guids.get())) {
 					if (!ids.containsKey(key(guid))) {
-						breaches.add(new Breach("ITEM|" + id + "|" + type + "|" + key(guid)
-							, String.format("%s's %s would carry item %s, which has no object "
-								+ "of its own, so the game drops it", who, type, key(guid))));
+						breaches.add(new Breach(Kind.UNRESOLVED_ITEM, objectName, objectID
+							, "ITEM|" + id + "|" + type + "|" + key(guid)
+							, String.format("%s carries item %s, which has no object of its own, "
+								+ "so the game drops it", type, key(guid))));
 					}
 				}
 			}
@@ -201,92 +277,65 @@ public final class PacketInvariants {
 
 				for (final String guid : guids(worn.get())) {
 					if (!ids.containsKey(key(guid))) {
-						breaches.add(new Breach("WORN|" + id + "|" + slots + "|" + key(guid)
-							, String.format("%s would %s item %s, which has no object of its own"
-								, who, slots.startsWith("Weapon") ? "hold" : "wear", key(guid))));
+						breaches.add(new Breach(Kind.UNRESOLVED_EQUIPMENT, objectName, objectID
+							, "WORN|" + id + "|" + slots + "|" + key(guid)
+							, String.format("%s item %s, which has no object of its own"
+								, slots.startsWith("Weapon") ? "holds" : "wears", key(guid))));
 					}
 				}
 			}
 		}
 	}
 
-	// Every simple value one object carries, against the type it is declared
-	// as. Each object is walked on its own: parts of the tree are shared, and
-	// counting a shared value against whichever object reached it first would
-	// move it between objects when the list changes.
-	private static void checkTypes (final ComplexProperty packet, final List<Breach> breaches) {
-		final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-		final Deque<Property> pending = new ArrayDeque<>();
-		pending.push(packet);
+	// Every simple value and list capacity one object carries. Each object is
+	// walked on its own: parts of the tree are shared, and counting a shared
+	// value against whichever object reached it first would move it between
+	// objects when the list changes.
+	private static void checkTypesAndCapacities (
+		final ComplexProperty packet, final List<Breach> breaches) {
 
-		int wrong = 0;
-		String example = null;
-		while (!pending.isEmpty()) {
-			final Property property = pending.pop();
-			if (property == null || !visited.add(property)) {
-				continue;
-			}
+		final String objectID = text(packet, "ObjectID");
+		final String objectName = text(packet, "ObjectName");
+		final String id = key(objectID);
 
+		PropertyTree.walkWithPath(packet, (path, property) -> {
 			if (property instanceof SimpleProperty) {
 				final SimpleProperty simple = (SimpleProperty) property;
 				final Class<?> declared = simple.type == null ? null : simple.type.type;
 				if (simple.obj != null && declared != null && !fits(declared, simple.obj)) {
-					wrong++;
-					if (example == null) {
-						example = String.format("%s held as %s where %s belongs"
-							, simple.name == null ? "a value" : simple.name
-							, simple.obj.getClass().getSimpleName(), declared.getSimpleName());
-					}
+					final String label = !path.isEmpty() ? path
+						: (simple.name == null ? "a value" : simple.name);
+					breaches.add(new Breach(Kind.TYPE_MISMATCH, objectName, objectID
+						, "TYPE|" + id + "|" + label
+						, String.format("%s is held as %s where %s belongs, and the file stops "
+							+ "reading there", label, simple.obj.getClass().getSimpleName()
+							, declared.getSimpleName())));
 				}
 
-				continue;
-			}
-
-			if (property instanceof SingleDimensionalArrayProperty) {
-				for (final Object item : ((SingleDimensionalArrayProperty) property).items) {
-					if (item instanceof Property) {
-						pending.push((Property) item);
-					}
-				}
-			}
-
-			if (property instanceof MultiDimensionalArrayProperty) {
-				for (final MultiDimensionalArrayProperty.MultiDimensionalArrayItem item
-					: ((MultiDimensionalArrayProperty) property).items) {
-
-					if (item != null) {
-						pending.push(item.value);
-					}
-				}
+				return;
 			}
 
 			if (property instanceof CollectionProperty) {
-				for (final Property item : ((CollectionProperty) property).items) {
-					pending.push(item);
-				}
-			}
+				final CollectionProperty list = (CollectionProperty) property;
+				for (final Property field : list.properties) {
+					if (field instanceof SimpleProperty
+						&& "Capacity".equals(field.name)
+						&& field.obj instanceof Number
+						&& ((Number) field.obj).intValue() < list.items.size()) {
 
-			if (property instanceof DictionaryProperty) {
-				for (final Map.Entry<Property, Property> entry : ((DictionaryProperty) property).items) {
-					if (entry != null) {
-						pending.push(entry.getKey());
-						pending.push(entry.getValue());
+						final String label = !path.isEmpty() ? path
+							: (list.name == null ? "a list" : list.name);
+						breaches.add(new Breach(Kind.LIST_CAPACITY, objectName, objectID
+							, "CAPACITY|" + id + "|" + label
+							, String.format("%s has Capacity %d for %d item%s"
+								, label
+								, ((Number) field.obj).intValue()
+								, list.items.size()
+								, list.items.size() == 1 ? "" : "s")));
 					}
 				}
 			}
-
-			if (property instanceof ComplexProperty) {
-				for (final Property sub : ((ComplexProperty) property).properties) {
-					pending.push(sub);
-				}
-			}
-		}
-
-		if (wrong > 0) {
-			breaches.add(new Breach("TYPE|" + key(text(packet, "ObjectID")) + "|" + wrong
-				, String.format("%s would hold %d value%s of the wrong kind (%s), and the file "
-					+ "would stop reading there", who(packet), wrong, wrong == 1 ? "" : "s", example)));
-		}
+		});
 	}
 
 	private static final Map<Class<?>, Class<?>> BOXED = new HashMap<Class<?>, Class<?>>() {{
@@ -370,11 +419,6 @@ public final class PacketInvariants {
 		}
 
 		return "";
-	}
-
-	private static String who (final ComplexProperty packet) {
-		final String name = text(packet, "ObjectName");
-		return name.isEmpty() ? text(packet, "ObjectID") : name;
 	}
 
 	private static String key (final String guid) {

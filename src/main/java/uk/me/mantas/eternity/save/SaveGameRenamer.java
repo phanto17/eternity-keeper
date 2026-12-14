@@ -22,13 +22,11 @@ package uk.me.mantas.eternity.save;
 import net.lingala.zip4j.ZipFile;
 import org.apache.commons.io.FileUtils;
 import uk.me.mantas.eternity.EKUtils;
+import uk.me.mantas.eternity.io.AtomicFiles;
 
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 
 /**
  * Changes a save's user-visible name (the UserSaveName inside saveinfo.xml)
@@ -82,12 +80,7 @@ public class SaveGameRenamer {
 				zip.addFile(saveinfo);
 			}
 
-			try {
-				Files.move(renaming.toPath(), saveArchive.toPath()
-					, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-			} catch (final AtomicMoveNotSupportedException e) {
-				Files.move(renaming.toPath(), saveArchive.toPath(), StandardCopyOption.REPLACE_EXISTING);
-			}
+			AtomicFiles.moveReplace(renaming, saveArchive);
 
 			FileUtils.copyFile(saveinfo, new File(extractedDirectory, "saveinfo.xml"));
 		} finally {

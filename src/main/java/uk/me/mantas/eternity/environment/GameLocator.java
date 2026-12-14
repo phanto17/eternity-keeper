@@ -22,10 +22,8 @@ package uk.me.mantas.eternity.environment;
 import org.json.JSONObject;
 import uk.me.mantas.eternity.Logger;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -506,7 +504,7 @@ public class GameLocator {
 
 		@Override
 		public Optional<String> value (final String key, final String name) {
-			for (final String line : run("reg", "query", key, "/v", name)) {
+			for (final String line : WindowsRegistry.query(key, "/v", name)) {
 				final Matcher matcher = VALUE_LINE.matcher(line);
 				if (matcher.matches() && line.toLowerCase().contains(name.toLowerCase())) {
 					return Optional.of(matcher.group(1).trim());
@@ -519,7 +517,7 @@ public class GameLocator {
 		@Override
 		public List<String> subKeys (final String key) {
 			final List<String> keys = new ArrayList<>();
-			for (final String line : run("reg", "query", key)) {
+			for (final String line : WindowsRegistry.query(key)) {
 				final String trimmed = line.trim();
 				if (trimmed.toUpperCase().startsWith("HK")
 					&& !trimmed.equalsIgnoreCase(key)) {
@@ -529,35 +527,6 @@ public class GameLocator {
 			}
 
 			return keys;
-		}
-
-		private static List<String> run (final String... command) {
-			final List<String> output = new ArrayList<>();
-
-			try {
-				final Process process = new ProcessBuilder(command)
-					.redirectErrorStream(true)
-					.start();
-
-				try (final BufferedReader reader = new BufferedReader(
-					new InputStreamReader(process.getInputStream()))) {
-
-					String line;
-					while ((line = reader.readLine()) != null) {
-						output.add(line);
-					}
-				}
-
-				process.waitFor();
-			} catch (final IOException e) {
-				// No reg command at all: not Windows, and not an error here.
-				return Collections.emptyList();
-			} catch (final InterruptedException e) {
-				Thread.currentThread().interrupt();
-				return Collections.emptyList();
-			}
-
-			return output;
 		}
 	}
 }

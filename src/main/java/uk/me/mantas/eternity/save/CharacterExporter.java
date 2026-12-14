@@ -22,6 +22,7 @@ package uk.me.mantas.eternity.save;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.factory.PacketDeserializerFactory;
+import uk.me.mantas.eternity.io.AtomicFiles;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
@@ -33,9 +34,6 @@ import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -111,12 +109,7 @@ public class CharacterExporter {
 				throw new IOException("Nothing was written for " + chrFile.getName());
 			}
 
-			try {
-				Files.move(partial.toPath(), chrFile.toPath()
-					, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-			} catch (final AtomicMoveNotSupportedException e) {
-				Files.move(partial.toPath(), chrFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-			}
+			AtomicFiles.moveReplace(partial, chrFile);
 
 			return true;
 		} finally {
