@@ -21,10 +21,10 @@ package uk.me.mantas.eternity.save;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import uk.me.mantas.eternity.game.DatabaseString;
-import uk.me.mantas.eternity.game.StrongholdGuestHireling;
 import uk.me.mantas.eternity.game.StrongholdUpgrade;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.SaveObject;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
@@ -159,7 +159,7 @@ final class StrongholdExtractor {
 			json.put("paid", boolField(hireling, "Paid"));
 			json.put("leaving", boolField(hireling, "IsLeaving"));
 			json.put("guest", hireling.type != null
-				&& hireling.type.type == StrongholdGuestHireling.class);
+				&& WireSchema.STRONGHOLD_GUEST_HIRELING.equals(hireling.type.schemaKey));
 			list.put(json);
 		}
 

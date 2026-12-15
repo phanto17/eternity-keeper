@@ -95,7 +95,7 @@ public class Serializer {
 
 		switch (format) {
 			case UNITY_2017:
-				type = TypeMap.getBackwardsCompatibleType(type);
+				type = WireSchema.getBackwardsCompatibleType(type);
 				break;
 
 			case PRESERVE:

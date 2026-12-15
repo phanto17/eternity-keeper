@@ -20,13 +20,6 @@
 package uk.me.mantas.eternity.game;
 
 public class CharacterStats {
-	public enum FatigueLevel {
-		None
-		, Minor
-		, Major
-		, Critical
-	}
-
 	public enum Race {
 		Undefined
 		, Human
@@ -178,29 +171,6 @@ public class CharacterStats {
 		, Count
 	}
 
-	public enum DefenseType {
-		Deflect
-		, Fortitude
-		, Reflex
-		, Will
-		, Count
-		, None
-	}
-
-	public enum PerceptionAdjustment {
-		Supernatural
-		, Keen
-		, Normal
-		, Poor
-		, Oblivious
-	}
-
-	public enum NoiseLevelType {
-		Quiet
-		, Loud
-		, ExtremelyLoud
-	}
-
 	public enum SkillType {
 		Stealth
 		, Athletics
@@ -209,19 +179,5 @@ public class CharacterStats {
 		, Survival
 		, Crafting
 		, Count
-	}
-
-	public enum LoreRevealStatus {
-		Nothing
-		, Health
-		, HealthDefense
-		, HealthDefenseDT
-		, Count
-	}
-
-	public enum EffectType {
-		Beneficial
-		, Hostile
-		, All
 	}
 }

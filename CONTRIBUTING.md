@@ -52,6 +52,8 @@ See [tools/gamedata/README.md](tools/gamedata/README.md) for what it reads and w
 
 ```bash
 mvn test -Pwin64
+node src/test/js/GameRulesTest.js
+node src/test/js/InventoryModelTest.js
 node src/test/js/SaveMergeTest.js
 node src/test/js/SaveFindTest.js
 node src/test/js/SaveCompareTest.js
@@ -108,8 +110,9 @@ A `.savegame` is a heavily compressed zip: `MobileObjects.save` (the world
 state), one `.lvl` file per visited area, `saveinfo.xml` and a screenshot. The
 world state is serialized with the .NET library
 [SharpSerializer](https://github.com/polenter/SharpSerializer), which
-`uk.me.mantas.eternity.serializer` reimplements in Java; `TypeMap.java` maps
-every C# type a save can hold. The game's saves are compressed harder than
+`uk.me.mantas.eternity.serializer` reimplements in Java; `WireSchema.java`
+loads the C# struct and enum schema from `src/main/resources/wire-schema.json`.
+The game's saves are compressed harder than
 default zip settings, so the files the editor writes are somewhat larger than
 the game's own.
 
@@ -124,8 +127,8 @@ rules an edit has to keep, and how each feature was checked in the game.
 
 | Where | What |
 |---|---|
-| `src/main/java/.../serializer` | A Java reimplementation of SharpSerializer, the .NET library the game saves with. `TypeMap.java` is the schema: a C# type missing from it fails to read. |
-| `src/main/java/.../game` | Java mirrors of the game's C# classes |
+| `src/main/java/.../serializer` | A reflection-free Java reimplementation of SharpSerializer, the .NET library the game saves with. `WireSchema` loads `src/main/resources/wire-schema.json`: a C# type missing from it fails to read. |
+| `src/main/java/.../game` | Lean domain enums referenced by Java logic, plus `UnityEngine.Vector3` |
 | `src/main/java/.../save` | Opening, editing and writing saves; one manager per feature (`InventoryManager`, `AbilityManager`, `StrongholdManager`…) |
 | `src/main/java/.../handlers` | The bridge the page calls, one class per call, registered in `JSHandlers` |
 | `src/ui` | The page: jQuery and Bootstrap in a Chrome 45 browser (no CSS grid, no flexbox `gap`, no custom properties) |
@@ -206,9 +209,9 @@ with each feature's data when a save loads.
 17. **The folder the save list unpacked holds only a tile's pictures** until
    `UnpackedSaves.complete(folder)`. Resolve the open save's folder with
    `WorkingSave.forEditing` or `forReading`, never from the list's entry.
-18. **Writers read and write the property tree, never the mirror objects the
-   deserializer also builds**, which an edit does not change. Find objects,
-   components and variables through the save model (`save/model/SaveModel`),
+18. **Readers and writers work through the property tree via `save/model/SaveModel`**
+   (never reflective mirror POJOs, which are retired). Find objects,
+   components and variables through `SaveModel`,
    and lists of GUIDs and items through its `GuidList` and `ItemContainer`;
    [docs/glossary.md](docs/glossary.md) says what each word means.
 

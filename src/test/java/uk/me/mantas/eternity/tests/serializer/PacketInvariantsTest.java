@@ -21,14 +21,13 @@ package uk.me.mantas.eternity.tests.serializer;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.PacketInvariants;
 import uk.me.mantas.eternity.serializer.PacketInvariants.Breach;
 import uk.me.mantas.eternity.serializer.PacketInvariants.Kind;
 import uk.me.mantas.eternity.serializer.TypePair;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
@@ -69,7 +68,7 @@ public class PacketInvariantsTest extends TestHarness {
 	/** A packet with a matching InstanceID, which is the healthy shape. */
 	private static ComplexProperty packet (final String name, final String objectID) {
 		final ComplexProperty packet =
-			new ComplexProperty(null, new TypePair(ObjectPersistencePacket.class, null));
+			new ComplexProperty(null, TypePair.of(WireSchema.OBJECT_PACKET, null));
 
 		packet.properties.add(simple("ObjectName", String.class, name));
 		packet.properties.add(simple("ObjectID", String.class, objectID));
@@ -77,7 +76,7 @@ public class PacketInvariantsTest extends TestHarness {
 
 		final SingleDimensionalArrayProperty components =
 			new SingleDimensionalArrayProperty("ComponentPackets"
-				, new TypePair(ComponentPersistencePacket[].class, null));
+				, TypePair.of(WireSchema.COMPONENT_PACKET_ARRAY, null));
 
 		packet.properties.add(components);
 		final DictionaryProperty instanceVars = component(packet, "InstanceID");
@@ -90,7 +89,7 @@ public class PacketInvariantsTest extends TestHarness {
 			packet.<SingleDimensionalArrayProperty>findProperty("ComponentPackets").get();
 
 		final ComplexProperty component =
-			new ComplexProperty(null, new TypePair(ComponentPersistencePacket.class, null));
+			new ComplexProperty(null, TypePair.of(WireSchema.COMPONENT_PACKET, null));
 		component.properties.add(simple("TypeString", String.class, type));
 
 		final DictionaryProperty variables =

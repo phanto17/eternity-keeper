@@ -22,27 +22,22 @@ package uk.me.mantas.eternity.serializer.write;
 import com.google.common.primitives.UnsignedInteger;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.serializer.CSharpType;
+import uk.me.mantas.eternity.serializer.WireEnumValue;
+import uk.me.mantas.eternity.serializer.WireSchema;
 
 import java.io.DataOutput;
 import java.io.IOException;
-import java.lang.reflect.Array;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Low-level binary writer for the Polenter SharpSerializer format used by
  * Pillars of Eternity. Encodes variable-width integers, 7-bit length-prefixed
  * UTF-8 strings, mixed-endian .NET {@code System.Guid} values, and C# enum
- * values with cached reflection metadata.
+ * values without reflection.
  */
 public class BinaryWriter {
 	private static final Logger logger = Logger.getLogger(BinaryWriter.class);
-	private static final Map<Class<?>, Optional<Field>> ENUM_VALUE_FIELD_CACHE =
-		new ConcurrentHashMap<>();
 
 	public DataOutput out;
 
@@ -65,9 +60,17 @@ public class BinaryWriter {
 			return;
 		}
 
-		if (value instanceof byte[] || value instanceof Byte[]) {
-			writeNumber(Array.getLength(value));
-			out.write(unboxBytes(value));
+		if (value instanceof byte[]) {
+			final byte[] bytes = (byte[]) value;
+			writeNumber(bytes.length);
+			out.write(bytes);
+			return;
+		}
+
+		if (value instanceof Byte[]) {
+			final Byte[] boxed = (Byte[]) value;
+			writeNumber(boxed.length);
+			out.write(unboxBytes(boxed));
 			return;
 		}
 
@@ -126,8 +129,13 @@ public class BinaryWriter {
 			return;
 		}
 
-		if (value.getClass().isEnum()) {
-			writeEnumValue(value);
+		if (value instanceof WireEnumValue) {
+			out.writeInt(((WireEnumValue) value).code());
+			return;
+		}
+
+		if (value instanceof Enum<?>) {
+			out.writeInt(WireSchema.enumCode((Enum<?>) value));
 			return;
 		}
 
@@ -181,35 +189,6 @@ public class BinaryWriter {
 		guid[15] = (byte) lsb;
 
 		out.write(guid);
-	}
-
-	private void writeEnumValue (final Object value) throws IOException {
-		final Class<?> cls = value.getClass();
-		final Optional<Field> nField = ENUM_VALUE_FIELD_CACHE.computeIfAbsent(cls, c -> {
-			try {
-				return Optional.of(c.getField("n"));
-			} catch (final NoSuchFieldException e) {
-				return Optional.empty();
-			}
-		});
-
-		if (nField.isPresent()) {
-			try {
-				out.writeInt(nField.get().getInt(value));
-				return;
-			} catch (final IllegalAccessException ignored) {
-			}
-		}
-
-		final Object[] constants = cls.getEnumConstants();
-		for (int i = 0; i < constants.length; i++) {
-			if (value == constants[i]) {
-				out.writeInt(i);
-				return;
-			}
-		}
-
-		logger.error("Supposed enum value couldn't be matched with any enum constants!%n");
 	}
 
 	public void writeStringGuarded (final String value) throws IOException {
@@ -272,12 +251,7 @@ public class BinaryWriter {
 		return 1;
 	}
 
-	private byte[] unboxBytes (final Object value) {
-		if (value instanceof byte[]) {
-			return (byte[]) value;
-		}
-
-		final Byte[] in = (Byte[]) value;
+	private byte[] unboxBytes (final Byte[] in) {
 		final byte[] out = new byte[in.length];
 		for (int i = 0; i < in.length; i++) {
 			out[i] = in[i];

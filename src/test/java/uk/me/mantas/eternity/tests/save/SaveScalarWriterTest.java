@@ -19,7 +19,6 @@
 package uk.me.mantas.eternity.tests.save;
 
 import org.junit.Test;
-import uk.me.mantas.eternity.game.CurrencyValue;
 import uk.me.mantas.eternity.save.SaveScalarWriter;
 import uk.me.mantas.eternity.save.SaveWriteCommand;
 import uk.me.mantas.eternity.save.SaveWriteCommand.CharacterUpdate;
@@ -63,7 +62,7 @@ public class SaveScalarWriterTest extends TestHarness {
 		final UUID globalId = UUID.randomUUID();
 
 		final ComplexProperty currency =
-			new ComplexProperty(null, new TypePair(CurrencyValue.class, null));
+			new ComplexProperty(null, TypePair.of("CurrencyValue", null));
 		currency.properties.add(simple("v", 125.0f));
 
 		final SaveObject player = SaveObject.builder("Player_Elwyn(Clone)_0", playerId, "")

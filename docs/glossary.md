@@ -20,11 +20,7 @@ what the editor does to one. Where a word names a class, the class is given.
 - **Tree**: What the serializer reads a packet file into and writes back out of: the
   `Property` objects of `serializer/properties`. An edit is made here, and
   only here (invariant 26).
-- **Mirror**: The plain Java objects (`game/ObjectPersistencePacket` and the rest) the
-  deserializer also builds from a packet file, each property's `obj`. Easy to
-  read, but an edit to the tree does not reach them, and the serializer never
-  writes them. `SavedGameOpener` and the save comparison read them; writers do
-  not.
+- **Wire schema** (`src/main/resources/wire-schema.json`, `serializer/WireSchema`): The declarative C# struct and enum definitions the serializer uses to decode and encode packet files without reflection. Complex objects stay in the `Property` tree (no mirror POJOs are instantiated); declarative enums decode to `serializer/WireEnumValue`, and only the handful of enums referenced directly by Java logic (plus `UnityEngine.Vector3`) live in `game/`.
 - **Save model** (`save/model/SaveModel`): The objects of one packet file, read and written through the tree, with
   the game's names for what an editor looks for. The way a writer finds an
   object, a component or a variable, and writes a value as the type the save

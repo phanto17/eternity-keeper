@@ -27,8 +27,8 @@ import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.game.GenericAbility.AbilityType;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.handlers.SaveWriteRequestAdapter;
 import uk.me.mantas.eternity.save.AbilityManager;
 import uk.me.mantas.eternity.save.AchievementsEnabler;
@@ -345,7 +345,7 @@ public class TestEnvironmentWritesTest extends TestHarness {
 			}
 
 			for (final Property packet : packets.get().getPackets()) {
-				final boolean opp = packet.type != null && packet.type.type == ObjectPersistencePacket.class;
+				final boolean opp = packet.type != null && WireSchema.OBJECT_PACKET.equals(packet.type.schemaKey);
 				if (opp != SaveObject.of(packet).isPresent()) {
 					problems.add(save + "/" + file.getName() + ": " + packet.name
 						+ (opp ? " is an object the model does not know" : " is no object, but the model takes it for one"));

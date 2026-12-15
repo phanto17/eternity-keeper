@@ -26,10 +26,9 @@ import org.json.JSONObject;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.game.EternityDateTime;
-import uk.me.mantas.eternity.game.EternityTimeInterval;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.SaveObject;
+import uk.me.mantas.eternity.serializer.WireEnumValue;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
@@ -50,7 +49,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static uk.me.mantas.eternity.EKUtils.enumConstantName;
 import static uk.me.mantas.eternity.EKUtils.extractCharacterName;
 
 /**
@@ -308,16 +306,20 @@ public final class CharacterExtractor {
 
 	public static JSONObject recordType (final Object obj) {
 		final JSONObject json = new JSONObject();
+
+		if (obj instanceof WireEnumValue) {
+			final WireEnumValue value = (WireEnumValue) obj;
+			json.put("type", value.typeKey());
+			json.put("value", value.name());
+			return json;
+		}
+
 		json.put("type", obj.getClass().getName());
 
-		if (obj.getClass().isEnum()) {
-			json.put("value", enumConstantName(obj).orElse(""));
+		if (obj instanceof Enum<?>) {
+			json.put("value", ((Enum<?>) obj).name());
 		} else if (obj instanceof UnsignedInteger) {
 			json.put("value", ((UnsignedInteger) obj).longValue());
-		} else if (obj instanceof EternityDateTime) {
-			json.put("value", ((EternityDateTime) obj).TotalSeconds);
-		} else if (obj instanceof EternityTimeInterval) {
-			json.put("value", ((EternityTimeInterval) obj).SerializedSeconds);
 		} else {
 			json.put("value", obj);
 		}
@@ -327,7 +329,9 @@ public final class CharacterExtractor {
 
 	public static boolean isSupportedType (final Object obj) {
 		final String cls = obj.getClass().getSimpleName();
-		return SUPPORTED_CLASS_NAMES.contains(cls) || obj.getClass().isEnum();
+		return SUPPORTED_CLASS_NAMES.contains(cls)
+			|| obj instanceof Enum<?>
+			|| obj instanceof WireEnumValue;
 	}
 
 	public static String extractName (final SaveObject object) {

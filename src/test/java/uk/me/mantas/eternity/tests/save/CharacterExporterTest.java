@@ -22,12 +22,12 @@ package uk.me.mantas.eternity.tests.save;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.CharacterExporter;
 import uk.me.mantas.eternity.save.model.ComponentBuilder;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.TypePair;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.ShortReadException;
@@ -270,7 +270,7 @@ public class CharacterExporterTest extends TestHarness {
 
 		// The tree's fields, which the exporter reads; any may hold nothing.
 		final ComplexProperty property =
-			new ComplexProperty("Root", new TypePair(ObjectPersistencePacket.class, null));
+			new ComplexProperty("Root", TypePair.of(WireSchema.OBJECT_PACKET, null));
 		property.properties.add(ComponentBuilder.field("ObjectName", String.class, objectName));
 		property.properties.add(ComponentBuilder.field("ObjectID", String.class, objectID));
 		property.properties.add(ComponentBuilder.field("Parent", String.class, parent));

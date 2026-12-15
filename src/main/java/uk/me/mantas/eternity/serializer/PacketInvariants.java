@@ -301,15 +301,17 @@ public final class PacketInvariants {
 		PropertyTree.walkWithPath(packet, (path, property) -> {
 			if (property instanceof SimpleProperty) {
 				final SimpleProperty simple = (SimpleProperty) property;
-				final Class<?> declared = simple.type == null ? null : simple.type.type;
-				if (simple.obj != null && declared != null && !fits(declared, simple.obj)) {
+				if (simple.obj != null && simple.type != null && !fits(simple.type, simple.obj)) {
 					final String label = !path.isEmpty() ? path
 						: (simple.name == null ? "a value" : simple.name);
+					final String expectedLabel = simple.type.schemaKey != null
+						? simple.type.schemaKey
+						: (simple.type.type != null ? simple.type.type.getSimpleName() : "unknown");
 					breaches.add(new Breach(Kind.TYPE_MISMATCH, objectName, objectID
 						, "TYPE|" + id + "|" + label
 						, String.format("%s is held as %s where %s belongs, and the file stops "
 							+ "reading there", label, simple.obj.getClass().getSimpleName()
-							, declared.getSimpleName())));
+							, expectedLabel)));
 				}
 
 				return;
@@ -350,16 +352,34 @@ public final class PacketInvariants {
 	}};
 
 	/** Whether the serializer would write {@code value} as a {@code declared}. */
-	static boolean fits (final Class<?> declared, final Object value) {
-		final Class<?> boxed = BOXED.containsKey(declared) ? BOXED.get(declared) : declared;
+	static boolean fits (final TypePair declared, final Object value) {
+		if (declared == null) {
+			return true;
+		}
+
+		if (declared.schemaKey != null && WireSchema.isDeclarativeEnum(declared.schemaKey)) {
+			if (value instanceof Integer) {
+				return true;
+			}
+
+			return value instanceof WireEnumValue
+				&& declared.schemaKey.equals(((WireEnumValue) value).schemaKey());
+		}
+
+		final Class<?> cls = declared.type;
+		if (cls == null) {
+			return true;
+		}
+
+		final Class<?> boxed = BOXED.containsKey(cls) ? BOXED.get(cls) : cls;
 		if (BOXED.containsValue(boxed) || boxed == String.class || boxed == UUID.class
 			|| boxed == UnsignedInteger.class) {
 
 			return boxed.isInstance(value);
 		}
 
-		if (declared.isEnum()) {
-			return declared.isInstance(value) || value instanceof Integer;
+		if (cls.isEnum()) {
+			return cls.isInstance(value) || value instanceof Integer;
 		}
 
 		// Anything else is written by its own shape; nothing here to judge.

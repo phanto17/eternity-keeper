@@ -19,14 +19,13 @@
 package uk.me.mantas.eternity.save;
 
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.game.EternityDateTime;
-import uk.me.mantas.eternity.game.EternityTimeInterval;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.save.model.TypedValue;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
@@ -291,15 +290,15 @@ public final class SaveScalarWriter {
 	}
 
 	private static void updateComplexProperty (final ComplexProperty property, final Object field) {
-		final Class<?> type = property.type != null ? property.type.type : null;
-		if (type == EternityDateTime.class) {
+		final String schemaKey = property.type != null ? property.type.schemaKey : null;
+		if (WireSchema.ETERNITY_DATE_TIME.equals(schemaKey)) {
 			Property.update(property, "TotalSeconds", field);
-		} else if (type == EternityTimeInterval.class) {
+		} else if (WireSchema.ETERNITY_TIME_INTERVAL.equals(schemaKey)) {
 			Property.update(property, "SerializedSeconds", field);
 		} else {
 			logger.error(
 				"Tried to update unsupported object of type '%s'.",
-				type != null ? type.getSimpleName() : "unknown");
+				schemaKey != null ? schemaKey : "unknown");
 		}
 	}
 }

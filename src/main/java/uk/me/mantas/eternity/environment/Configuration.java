@@ -33,7 +33,6 @@ public class Configuration {
 
 	public long maxLogSize () { return 0x20000; }
 	public String pillarsDataDirectory () {	return "PillarsOfEternity_Data"; }
-	public String gameStructuresPkg () { return "uk.me.mantas.eternity.game"; }
 
 	public String companionPortraitPath () {
 		return "data/art/gui/portraits/companion/portrait_%s_lg.png";

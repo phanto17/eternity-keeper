@@ -93,8 +93,22 @@ public class ArchitectureBoundariesTest extends TestHarness {
 			, "uk.me.mantas.eternity.factory."
 			, "uk.me.mantas.eternity.save."
 			, "uk.me.mantas.eternity.handlers."
-			, "org.cef.");
+			, "org.cef."
+			, "java.lang.reflect.");
 		assertTrue("serializer/ boundary violations:\n" + String.join("\n", bad), bad.isEmpty());
+	}
+
+	@Test
+	public void gamePackageContainsOnlyLeanDomainEnumsAndVector3 () {
+		final File gameDir = MAIN_ROOT.resolve("game").toFile();
+		final String[] files = gameDir.list((dir, name) -> name.endsWith(".java"));
+		assertNotNull(files);
+		assertTrue("Expected <= 12 lean domain files in game/, found " + files.length + ": "
+			+ Arrays.toString(files), files.length <= 12);
+		assertFalse("TypeMap.java should be retired",
+			MAIN_ROOT.resolve("serializer/TypeMap.java").toFile().exists());
+		assertFalse("ClassFinder.java should be retired",
+			MAIN_ROOT.resolve("environment/ClassFinder.java").toFile().exists());
 	}
 
 	@Test

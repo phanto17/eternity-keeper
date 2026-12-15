@@ -1,16 +1,35 @@
+/**
+ *  Eternity Keeper, a Pillars of Eternity save game editor.
+ *  Copyright (C) 2015 the authors.
+ *
+ *  Eternity Keeper is free software: you can redistribute it and/or
+ *  modify it under the terms of the GNU General Public License as
+ *  published by the Free Software Foundation, either version 3 of the
+ *  License, or (at your option) any later version.
+ *
+ *  Eternity Keeper is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package uk.me.mantas.eternity.handlers;
 
-import com.google.common.reflect.ClassPath.ClassInfo;
 import org.cef.callback.CefQueryCallback;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.environment.Environment;
+import uk.me.mantas.eternity.serializer.WireSchema;
 
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Optional;
-import java.util.Set;
+import java.util.List;
+import java.util.Map;
 
+/**
+ * Exposes all known game enum constant lists to the UI (for Raw/Globals
+ * dropdowns and Identity pickers), backed directly by {@link WireSchema}
+ * without classpath scanning or reflection.
+ */
 public class GetGameStructures extends BridgeHandler {
 	public GetGameStructures () {
 		super(Lane.WORKER);
@@ -18,41 +37,11 @@ public class GetGameStructures extends BridgeHandler {
 
 	@Override
 	protected void handle (final String request, final CefQueryCallback callback) {
-		final Environment environment = Environment.getInstance();
-		final Set<ClassInfo> wrappedClasses =
-			environment.classFinder().allClassesInPackage(environment.config().gameStructuresPkg());
-		final Class<?>[] classes =
-			wrappedClasses.stream().map(ClassInfo::load).toArray(Class[]::new);
-		final Set<Class<?>> enums = findEnums(classes);
-
-		callback.success(enumsToJSON(enums));
-	}
-
-	private static Set<Class<?>> findEnums (final Class<?>[] haystack) {
-		final Set<Class<?>> enums = new HashSet<>();
-		for (final Class<?> cls : haystack) {
-			if (cls.isEnum()) {
-				enums.add(cls);
-			}
-
-			enums.addAll(findEnums(cls.getDeclaredClasses()));
-		}
-
-		return enums;
-	}
-
-	private static String enumsToJSON (final Set<Class<?>> enums) {
 		final JSONObject json = new JSONObject();
-		for (final Class<?> enm : enums) {
-			final String[] constants =
-				Arrays.stream(enm.getEnumConstants())
-					.map(EKUtils::enumConstantName)
-					.filter(Optional::isPresent)
-					.map(Optional::get)
-					.toArray(String[]::new);
-			json.put(enm.getName(), constants);
+		for (final Map.Entry<String, List<String>> entry : WireSchema.allEnumNamesByTypeKey().entrySet()) {
+			json.put(entry.getKey(), entry.getValue().toArray(new String[0]));
 		}
 
-		return json.toString();
+		callback.success(json.toString());
 	}
 }

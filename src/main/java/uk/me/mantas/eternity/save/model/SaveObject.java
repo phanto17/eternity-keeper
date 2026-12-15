@@ -18,9 +18,8 @@
 
 package uk.me.mantas.eternity.save.model;
 
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.serializer.TypePair;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
@@ -54,7 +53,7 @@ public final class SaveObject {
 		// The odd entry of a real save is not a game object at all.
 		if (packet instanceof ComplexProperty
 			&& packet.type != null
-			&& packet.type.type == ObjectPersistencePacket.class
+			&& WireSchema.OBJECT_PACKET.equals(packet.type.schemaKey)
 			&& ((ComplexProperty) packet).findProperty("ObjectID").isPresent()
 			&& ((ComplexProperty) packet).findProperty("ComponentPackets").isPresent()) {
 
@@ -161,7 +160,7 @@ public final class SaveObject {
 		@SuppressWarnings("unchecked")
 		public SaveObject build () {
 			final ComplexProperty root = new ComplexProperty(
-				"Root", new TypePair(ObjectPersistencePacket.class, ComponentBuilder.TYPE_OPP));
+				"Root", TypePair.of(WireSchema.OBJECT_PACKET, ComponentBuilder.TYPE_OPP));
 
 			root.properties.add(ComponentBuilder.field("ObjectName", String.class, objectName));
 			root.properties.add(ComponentBuilder.field("LevelName", String.class, levelName));
@@ -177,9 +176,9 @@ public final class SaveObject {
 			root.properties.add(ComponentBuilder.field("Parent", String.class, parent));
 
 			final SingleDimensionalArrayProperty componentPackets = new SingleDimensionalArrayProperty(
-				"ComponentPackets", new TypePair(ComponentPersistencePacket[].class, null));
+				"ComponentPackets", TypePair.of(WireSchema.COMPONENT_PACKET_ARRAY, null));
 			componentPackets.elementType =
-				new TypePair(ComponentPersistencePacket.class, ComponentBuilder.TYPE_CPP);
+				TypePair.of(WireSchema.COMPONENT_PACKET, ComponentBuilder.TYPE_CPP);
 			componentPackets.lowerBound = 0;
 			componentPackets.items.addAll(components);
 			root.properties.add(componentPackets);
@@ -188,7 +187,8 @@ public final class SaveObject {
 		}
 
 		private static ComplexProperty zeroVector (final String name) {
-			final ComplexProperty vector = new ComplexProperty(name, new TypePair(Vector3.class, null));
+			final ComplexProperty vector =
+				new ComplexProperty(name, TypePair.of(WireSchema.VECTOR3, null));
 			vector.properties.add(ComponentBuilder.field("x", float.class, 0f));
 			vector.properties.add(ComponentBuilder.field("y", float.class, 0f));
 			vector.properties.add(ComponentBuilder.field("z", float.class, 0f));

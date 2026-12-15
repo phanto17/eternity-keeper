@@ -23,10 +23,9 @@ import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.game.CharacterStats;
-import uk.me.mantas.eternity.game.EternityDateTime;
-import uk.me.mantas.eternity.game.EternityTimeInterval;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.game.AIController;
+import uk.me.mantas.eternity.serializer.WireEnumValue;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.ComponentBuilder;
 import uk.me.mantas.eternity.save.model.GuidList;
@@ -258,9 +257,8 @@ public class SaveModelTest extends TestHarness {
 	@Test
 	public void objectsWithNoNameAndEntriesThatAreNoObjectsAreTolerated () throws Exception {
 		final ComplexProperty garbage = new ComplexProperty("Root", null);
-		garbage.obj = new ObjectPersistencePacket();
 		final ComplexProperty noComponents =
-			new ComplexProperty("Root", new TypePair(ObjectPersistencePacket.class, null));
+			new ComplexProperty("Root", TypePair.of(WireSchema.OBJECT_PACKET, null));
 		noComponents.properties.add(field("ObjectID", "no-components"));
 		final List<Property> packets = Arrays.asList(
 			packet(null, "some-guid"), garbage, noComponents
@@ -279,7 +277,7 @@ public class SaveModelTest extends TestHarness {
 
 	private static ComplexProperty packet (final String name, final String id) {
 		final ComplexProperty packet =
-			new ComplexProperty("Root", new TypePair(ObjectPersistencePacket.class, null));
+			new ComplexProperty("Root", TypePair.of(WireSchema.OBJECT_PACKET, null));
 		packet.properties.add(field("ObjectName", name));
 		packet.properties.add(field("ObjectID", id));
 		packet.properties.add(new SingleDimensionalArrayProperty("ComponentPackets", null));
@@ -574,8 +572,9 @@ public class SaveModelTest extends TestHarness {
 		assertEquals(false, TypedValue.from(true, "false"));
 		assertEquals(2147483648L
 			, ((UnsignedInteger) TypedValue.from(UnsignedInteger.valueOf(1), "2147483648")).longValue());
-		assertEquals(42, TypedValue.from(new EternityDateTime(), "42"));
-		assertEquals(42, TypedValue.from(new EternityTimeInterval(), "42"));
+		final WireEnumValue male = WireSchema.wireEnum("Gender", "Male").get();
+		final WireEnumValue female = WireSchema.wireEnum("Gender", "Female").get();
+		assertEquals(female, TypedValue.from(male, "Female"));
 		assertEquals(CharacterStats.Class.Wizard, TypedValue.from(CharacterStats.Class.Fighter, "Wizard"));
 		assertEquals("text", TypedValue.from("old", "text"));
 
@@ -590,14 +589,14 @@ public class SaveModelTest extends TestHarness {
 	@Test
 	public void propertyResolveFollowsReferenceTargetAndFindUsesIt () {
 		final ComplexProperty target = new ComplexProperty(
-			"Time", new TypePair(EternityDateTime.class, null));
+			"Time", TypePair.of(WireSchema.ETERNITY_DATE_TIME, null));
 		final SimpleProperty seconds = new SimpleProperty("TotalSeconds", new TypePair(int.class, null));
 		seconds.value = 1234;
 		seconds.obj = 1234;
 		target.properties.add(seconds);
 
 		final ComplexProperty alias = new ComplexProperty(
-			"OtherTime", new TypePair(EternityDateTime.class, null));
+			"OtherTime", TypePair.of(WireSchema.ETERNITY_DATE_TIME, null));
 		alias.reference = new uk.me.mantas.eternity.serializer.properties.Reference(7);
 		alias.reference.isProcessed = false;
 		alias.reference.target = target;
@@ -654,11 +653,11 @@ public class SaveModelTest extends TestHarness {
 	@Test
 	public void typedValueParsesComplexTimeByTypeWithoutMirrorObj () throws Exception {
 		final ComplexProperty dt = new ComplexProperty(
-			"Now", new TypePair(EternityDateTime.class, null));
+			"Now", TypePair.of(WireSchema.ETERNITY_DATE_TIME, null));
 		assertEquals(99, TypedValue.fromComplex(dt, "99"));
 
 		final ComplexProperty ti = new ComplexProperty(
-			"Span", new TypePair(EternityTimeInterval.class, null));
+			"Span", TypePair.of(WireSchema.ETERNITY_TIME_INTERVAL, null));
 		assertEquals(45, TypedValue.fromComplex(ti, "45"));
 	}
 

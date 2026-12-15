@@ -307,7 +307,11 @@ has the short version.
     `SerializerTest.deserializedComplexObjectsNeverMaterializeMirrorPojos`).
     `SaveModel.object(id)` maintains a lazy case-insensitive index for O(1)
     lookups, and `SaveObject.builder` / `ValueList` cover packet and typed list
-    construction.
+    construction. The serializer is also reflection-free: `serializer/WireSchema`
+    loads C# struct and enum definitions from `src/main/resources/wire-schema.json`
+    (`TypeMap`, `ClassFinder`, and the 66 dead `game/` mirror POJOs are retired;
+    `ArchitectureBoundariesTest` enforces zero `java.lang.reflect` imports in
+    `serializer/` and keeps `game/` to lean domain enums and `Vector3`).
 
 ## Checking every write (2026-09-27)
 

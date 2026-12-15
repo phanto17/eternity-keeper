@@ -22,13 +22,6 @@ import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.game.CharacterStats;
-import uk.me.mantas.eternity.game.DifficultyScaling;
-import uk.me.mantas.eternity.game.EternityDateTime;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
-import uk.me.mantas.eternity.game.PrerequisiteData;
-import uk.me.mantas.eternity.game.PrerequisiteType;
-import uk.me.mantas.eternity.game.StatusEffect;
-import uk.me.mantas.eternity.game.StatusEffectParams;
 import uk.me.mantas.eternity.serializer.*;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
@@ -131,7 +124,7 @@ public class SerializerTest extends TestHarness {
 		count.obj = 1;
 
 		final ComplexProperty prereq = new ComplexProperty(
-			"Root", new TypePair(PrerequisiteData.class, "PrerequisiteData, Assembly-CSharp"));
+			"Root", TypePair.of("PrerequisiteData", "PrerequisiteData, Assembly-CSharp"));
 
 		// Simulate SharpSerializer omitting the type index when runtime type matches field type.
 		final SimpleProperty isNot = new SimpleProperty("IsNot", new TypePair(boolean.class, null));
@@ -177,7 +170,7 @@ public class SerializerTest extends TestHarness {
 		count.obj = 1;
 
 		final SimpleProperty scaler = new SimpleProperty(
-			"Root", new TypePair(DifficultyScaling.Scaler.class, "DifficultyScaling+Scaler, Assembly-CSharp"));
+			"Root", TypePair.of("DifficultyScaling+Scaler", "DifficultyScaling+Scaler, Assembly-CSharp"));
 		scaler.value = unmappedBitmask;
 		scaler.obj = unmappedBitmask;
 
@@ -209,12 +202,12 @@ public class SerializerTest extends TestHarness {
 		count.obj = 4;
 
 		final SimpleProperty push = new SimpleProperty(
-			"Root", new TypePair(StatusEffect.ModifiedStat.class, "StatusEffect+ModifiedStat, Assembly-CSharp"));
+			"Root", TypePair.of("StatusEffect+ModifiedStat", "StatusEffect+ModifiedStat, Assembly-CSharp"));
 		push.value = 10000;
 		push.obj = 10000;
 
 		final SimpleProperty initiative = new SimpleProperty(
-			"Root", new TypePair(StatusEffect.ModifiedStat.class, "StatusEffect+ModifiedStat, Assembly-CSharp"));
+			"Root", TypePair.of("StatusEffect+ModifiedStat", "StatusEffect+ModifiedStat, Assembly-CSharp"));
 		initiative.value = 10001;
 		initiative.obj = 10001;
 
@@ -235,24 +228,27 @@ public class SerializerTest extends TestHarness {
 		serializer.serialize(kraken);
 		serializer.serialize(playerTrap);
 
+		final WireEnumValue expectedPush = WireSchema.wireEnum("StatusEffect+ModifiedStat", "Push").get();
+		final WireEnumValue expectedInitiative = WireSchema.wireEnum("StatusEffect+ModifiedStat", "Initiative").get();
+
 		final SharpSerializer deserializer = new SharpSerializer(file.getAbsolutePath());
 		assertTrue(deserializer.deserialize().isPresent());
-		assertEquals(StatusEffect.ModifiedStat.Push, deserializer.deserialize().get().obj);
-		assertEquals(StatusEffect.ModifiedStat.Initiative, deserializer.deserialize().get().obj);
+		assertEquals(expectedPush, deserializer.deserialize().get().obj);
+		assertEquals(expectedInitiative, deserializer.deserialize().get().obj);
 		assertEquals(CharacterStats.Class.Kraken, deserializer.deserialize().get().obj);
 		assertEquals(CharacterStats.Class.PlayerTrap, deserializer.deserialize().get().obj);
 
-		// Also verify PrerequisiteType, StatusEffect.ModifiedStat, and StatusEffectParams updates.
-		assertEquals(279, StatusEffect.ModifiedStat.MeleeWeaponAccuracy.n);
-		assertEquals(282, StatusEffect.ModifiedStat.BonusHitToCritRatioMeleeOneHand.n);
-		assertEquals(10000, StatusEffect.ModifiedStat.Push.n);
-		assertEquals(10001, StatusEffect.ModifiedStat.Initiative.n);
-		assertNotNull(PrerequisiteType.HasAvailableAction);
-		assertNotNull(StatusEffectParams.IntervalRateType.Potion);
-		final StatusEffectParams params = new StatusEffectParams();
-		params.AttackPrefabSerialized2 = "Assets/Data/Prefabs/Attacks/Example.prefab";
-		params.TrapSerialized2 = "Assets/Data/Prefabs/Traps/Example.prefab";
-		assertEquals("Assets/Data/Prefabs/Attacks/Example.prefab", params.AttackPrefabSerialized2);
+		// Also verify PrerequisiteType, StatusEffect.ModifiedStat, and StatusEffectParams in WireSchema.
+		assertEquals(279, WireSchema.wireEnum("StatusEffect+ModifiedStat", "MeleeWeaponAccuracy").get().code());
+		assertEquals(282, WireSchema.wireEnum("StatusEffect+ModifiedStat", "BonusHitToCritRatioMeleeOneHand").get().code());
+		assertEquals(10000, expectedPush.code());
+		assertEquals(10001, expectedInitiative.code());
+		assertTrue(WireSchema.wireEnum("PrerequisiteType", "HasAvailableAction").isPresent());
+		assertTrue(WireSchema.wireEnum("StatusEffectParams+IntervalRateType", "Potion").isPresent());
+		assertEquals(Optional.of("System.String"),
+			WireSchema.fieldSchemaKey("StatusEffectParams", "AttackPrefabSerialized2"));
+		assertEquals(Optional.of("System.String"),
+			WireSchema.fieldSchemaKey("StatusEffectParams", "TrapSerialized2"));
 
 		final File output = Files.createTempFile(PREFIX, null).toFile();
 		EKUtils.reserializeFile(file, output, SerializerFormat.PRESERVE);
@@ -291,7 +287,7 @@ public class SerializerTest extends TestHarness {
 		dict.valueType = new TypePair(Object.class, "System.Object");
 
 		final ComplexProperty target = new ComplexProperty(
-			null, new TypePair(EternityDateTime.class, "EternityDateTime, Assembly-CSharp"));
+			null, TypePair.of(WireSchema.ETERNITY_DATE_TIME, "EternityDateTime, Assembly-CSharp"));
 		target.reference = new Reference(1);
 		target.reference.count = 2;
 
@@ -302,7 +298,7 @@ public class SerializerTest extends TestHarness {
 		target.properties.add(total);
 
 		final ComplexProperty alias = new ComplexProperty(
-			null, new TypePair(EternityDateTime.class, "EternityDateTime, Assembly-CSharp"));
+			null, TypePair.of(WireSchema.ETERNITY_DATE_TIME, "EternityDateTime, Assembly-CSharp"));
 		alias.reference = new Reference(1);
 
 		final SimpleProperty k1 = new SimpleProperty(null, new TypePair(String.class, "System.String"));

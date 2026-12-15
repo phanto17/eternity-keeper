@@ -29,7 +29,8 @@ import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.environment.WorkingSave;
-import uk.me.mantas.eternity.game.*;
+import uk.me.mantas.eternity.game.GameDifficulty;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.handlers.SaveChanges;
 import uk.me.mantas.eternity.handlers.SaveWriteRequestAdapter;
 import uk.me.mantas.eternity.save.ChangesSaver;
@@ -731,8 +732,10 @@ public class ChangesSaverTest extends TestHarness {
 	@Test
 	public void updateValueTest () throws Exception {
 		final SimpleProperty simpleProperty = new SimpleProperty("IntField", new TypePair(int.class, null));
-		final ComplexProperty complexProperty = new ComplexProperty("DateRef", new TypePair(EternityDateTime.class, null));
-		final ComplexProperty referencedProperty = new ComplexProperty("DateTarget", new TypePair(EternityDateTime.class, null));
+		final ComplexProperty complexProperty =
+			new ComplexProperty("DateRef", TypePair.of(WireSchema.ETERNITY_DATE_TIME, null));
+		final ComplexProperty referencedProperty =
+			new ComplexProperty("DateTarget", TypePair.of(WireSchema.ETERNITY_DATE_TIME, null));
 		final SimpleProperty dateTimeField = new SimpleProperty("TotalSeconds", new TypePair(int.class, null));
 		final SimpleProperty timeIntervalField = new SimpleProperty("SerializedSeconds", new TypePair(int.class, null));
 
@@ -748,7 +751,7 @@ public class ChangesSaverTest extends TestHarness {
 		assertEquals(100, dateTimeField.value);
 
 		final ComplexProperty intervalProperty =
-			new ComplexProperty("Span", new TypePair(EternityTimeInterval.class, null));
+			new ComplexProperty("Span", TypePair.of(WireSchema.ETERNITY_TIME_INTERVAL, null));
 		intervalProperty.properties.add(timeIntervalField);
 		SaveScalarWriter.updateValue(intervalProperty, "2000");
 		assertEquals(2000, timeIntervalField.value);

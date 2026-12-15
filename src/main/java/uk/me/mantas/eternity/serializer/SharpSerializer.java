@@ -66,8 +66,6 @@ public class SharpSerializer {
 		defaultFactory = SharpSerializer::new;
 	}
 
-	public static final Map<String, Class> typeMap = TypeMap.map;
-
 	public static class Elements {
 		public static final byte Collection = 1;
 		public static final byte ComplexObject = 2;
@@ -141,8 +139,7 @@ public class SharpSerializer {
 				LittleEndianDataInputStream stream =
 					new LittleEndianDataInputStream(counting)) {
 
-				final Deserializer deserializer =
-					new Deserializer(stream, this, remaining);
+				final Deserializer deserializer = new Deserializer(stream, remaining);
 				final Property property = deserializer.deserialize();
 				position += counting.getByteCount();
 

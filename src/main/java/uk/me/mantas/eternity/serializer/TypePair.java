@@ -16,18 +16,34 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-
 package uk.me.mantas.eternity.serializer;
 
 import java.util.Objects;
 
+/**
+ * Type metadata carried on a {@link uk.me.mantas.eternity.serializer.properties.Property}
+ * node: the Java runtime class (for primitives, containers, and domain enums),
+ * the exact raw C# wire type string for byte-identical re-serialization, and
+ * the normalized {@link WireSchema} key used for declarative field/enum lookup.
+ */
 public class TypePair {
 	public Class type;
 	public String cSharpType;
+	public String schemaKey;
 
-	public TypePair (Class type, String cSharpType) {
+	public TypePair (final Class type, final String cSharpType) {
+		this(type, cSharpType, WireSchema.schemaKeyFor(type, cSharpType));
+	}
+
+	public TypePair (final Class type, final String cSharpType, final String schemaKey) {
 		this.type = type;
 		this.cSharpType = cSharpType;
+		this.schemaKey = schemaKey;
+	}
+
+	/** Builds a {@link TypePair} for a declarative {@link WireSchema} key. */
+	public static TypePair of (final String schemaKey, final String cSharpType) {
+		return WireSchema.typePair(schemaKey, cSharpType);
 	}
 
 	// cSharpType is legitimately null for some properties -- PartyManager builds
@@ -40,11 +56,13 @@ public class TypePair {
 		}
 
 		final TypePair other = (TypePair) obj;
-		return other.type == type && Objects.equals(other.cSharpType, cSharpType);
+		return other.type == type
+			&& Objects.equals(other.cSharpType, cSharpType)
+			&& Objects.equals(other.schemaKey, schemaKey);
 	}
 
 	@Override
 	public int hashCode () {
-		return Objects.hash(type, cSharpType);
+		return Objects.hash(type, cSharpType, schemaKey);
 	}
 }

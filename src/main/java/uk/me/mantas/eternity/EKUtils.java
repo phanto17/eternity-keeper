@@ -23,6 +23,7 @@ import org.json.JSONObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.SerializerFormat;
+import uk.me.mantas.eternity.serializer.WireEnumValue;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
@@ -31,8 +32,6 @@ import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import java.awt.*;
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.util.AbstractMap;
 import java.util.Map;
@@ -238,20 +237,16 @@ public class EKUtils {
 	}
 
 	public static Optional<String> enumConstantName (final Object constant) {
-		final Class<?> cls = constant.getClass();
+		if (constant instanceof WireEnumValue) {
+			return Optional.of(((WireEnumValue) constant).name());
+		}
 
-		try {
-			final Method nameMethod = cls.getMethod("name");
-			final Object result = nameMethod.invoke(constant);
+		if (constant instanceof Enum<?>) {
+			return Optional.of(((Enum<?>) constant).name());
+		}
 
-			if (result instanceof String) {
-				return Optional.of((String) result);
-			}
-		} catch (final NoSuchMethodException
-			| IllegalAccessException
-			| InvocationTargetException ignore) {}
-
-		logger.error("Unable to extract enum constant name for %s.", cls.getName());
+		logger.error("Unable to extract enum constant name for %s.",
+			constant == null ? "null" : constant.getClass().getName());
 		return Optional.empty();
 	}
 

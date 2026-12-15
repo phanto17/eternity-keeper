@@ -33,7 +33,11 @@ import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.game.*;
+import uk.me.mantas.eternity.game.CharacterStats;
+import uk.me.mantas.eternity.game.DatabaseString;
+import uk.me.mantas.eternity.game.StrongholdUpgrade;
+import uk.me.mantas.eternity.serializer.WireEnumValue;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.handlers.OpenSavedGame;
 import uk.me.mantas.eternity.save.CharacterExtractor;
 import uk.me.mantas.eternity.save.GameText;
@@ -828,7 +832,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		when(mockEnvironment.config().usefulGlobals()).thenReturn(ImmutableList.of("Found"));
 
 		final ComplexProperty currency =
-			new ComplexProperty(null, new TypePair(CurrencyValue.class, null));
+			new ComplexProperty(null, TypePair.of("CurrencyValue", null));
 		final SaveObject global = fakeObject("Global(Clone)", "g1"
 			, ComponentBuilder.of("Found")
 				.integer("SupportedType", 1)
@@ -1082,7 +1086,7 @@ public class SavedGameOpenerTest extends TestHarness {
 	public void extractCurrencyTest () {
 		final ExtractCurrencySetup setup = setupExtractCurrency();
 		final ComplexProperty currencyValue =
-			new ComplexProperty(null, new TypePair(CurrencyValue.class, null));
+			new ComplexProperty(null, TypePair.of("CurrencyValue", null));
 		currencyValue.properties.add(simple("v", 3.14159f));
 
 		final List<SaveObject> gameObjects = ImmutableList.of(
@@ -1100,11 +1104,7 @@ public class SavedGameOpenerTest extends TestHarness {
 
 	@Test
 	public void recordTypeTest () {
-		final EternityDateTime dateTime = new EternityDateTime();
-		final EternityTimeInterval timeInterval = new EternityTimeInterval();
-
-		dateTime.TotalSeconds = 42;
-		timeInterval.SerializedSeconds = 42;
+		final WireEnumValue gender = WireSchema.wireEnum("Gender", "Female").get();
 
 		assertEquals("{\"type\":\"java.lang.Integer\",\"value\":1}"
 			, CharacterExtractor.recordType(1).toString());
@@ -1122,11 +1122,8 @@ public class SavedGameOpenerTest extends TestHarness {
 			+ ",\"value\":\"ONE\"}"
 			, CharacterExtractor.recordType(Enum.ONE).toString());
 		assertEquals(
-			"{\"type\":\"uk.me.mantas.eternity.game.EternityDateTime\",\"value\":42}"
-			, CharacterExtractor.recordType(dateTime).toString());
-		assertEquals(
-			"{\"type\":\"uk.me.mantas.eternity.game.EternityTimeInterval\",\"value\":42}"
-			, CharacterExtractor.recordType(timeInterval).toString());
+			"{\"type\":\"uk.me.mantas.eternity.game.Gender\",\"value\":\"Female\"}"
+			, CharacterExtractor.recordType(gender).toString());
 	}
 
 	@Test

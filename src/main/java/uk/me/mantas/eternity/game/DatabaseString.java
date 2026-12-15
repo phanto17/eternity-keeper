@@ -19,14 +19,7 @@
 
 package uk.me.mantas.eternity.game;
 
-import com.google.common.primitives.UnsignedInteger;
-
 public class DatabaseString {
-	public UnsignedInteger PackageSerialized;
-	public int StringIDSerialized;
-	public int StringTableID;
-	public StringTableType StringTableSerialized;
-
 	public enum StringTableType {
 		Abilities(6)
 		, Afflictions(0x13)

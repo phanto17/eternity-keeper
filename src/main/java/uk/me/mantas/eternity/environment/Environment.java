@@ -52,15 +52,6 @@ public class Environment {
 	private final Variables variables = new Variables();
 	public Variables variables () { return variables; }
 
-	private ClassFinder classFinder = null;
-	public synchronized ClassFinder classFinder () {
-		if (classFinder == null) {
-			classFinder = new ClassFinder();
-		}
-
-		return classFinder;
-	}
-
 	private Environment () {
 		DeserializedPackets.setBeforeReplace(target -> {
 			final State current = Environment.getInstance().state();

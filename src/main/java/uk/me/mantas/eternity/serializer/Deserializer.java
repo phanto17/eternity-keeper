@@ -24,38 +24,25 @@ import uk.me.mantas.eternity.serializer.properties.*;
 
 import java.io.DataInput;
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 
 import static java.util.AbstractMap.Entry;
 import static java.util.AbstractMap.SimpleImmutableEntry;
 import static uk.me.mantas.eternity.serializer.SharpSerializer.Elements;
-import static uk.me.mantas.eternity.serializer.SharpSerializer.typeMap;
 
 /**
  * Binary reader for a single Polenter SharpSerializer root packet.
  *
  * <p>Each packet begins with two string tables ({@code names} and {@code types}),
- * followed by a recursive tree of {@link Property} nodes. To eliminate reflection
- * and regex overhead across the ~7,000 packets of a world-state file, type-string
- * normalization, field metadata lookups, and C# enum value tables are memoized
- * in static thread-safe caches.
+ * followed by a recursive tree of {@link Property} nodes. Resolves struct field
+ * types and enum constants directly against {@link WireSchema} with zero Java
+ * reflection.
  */
 public class Deserializer {
 	private static final Logger logger = Logger.getLogger(Deserializer.class);
-	private static final Pattern GENERIC_ARITY_PATTERN = Pattern.compile("`\\d");
 
-	private static final Map<String, Class<?>> RESOLVED_TYPE_CACHE = new ConcurrentHashMap<>();
-	private static final Map<Class<?>, Map<String, Optional<Field>>> FIELD_CACHE =
-		new ConcurrentHashMap<>();
-	private static final Map<Class<?>, Map<Integer, Object>> ENUM_LOOKUP_CACHE =
-		new ConcurrentHashMap<>();
-
-	private final SharpSerializer parent;
 	private final DataInput stream;
 	private final List<String> names = new ArrayList<>();
 	private final List<TypePair> types = new ArrayList<>();
@@ -66,54 +53,16 @@ public class Deserializer {
 	// is longer than that.
 	private final long available;
 
-	public Deserializer (final DataInput stream, final SharpSerializer parent) {
-		this(stream, parent, Integer.MAX_VALUE);
+	public Deserializer (final DataInput stream) throws IOException {
+		this(stream, Integer.MAX_VALUE);
 	}
 
-	public Deserializer (
-		final DataInput stream, final SharpSerializer parent, final long available) {
-
+	public Deserializer (final DataInput stream, final long available) throws IOException {
 		this.stream = stream;
-		this.parent = parent;
 		this.available = available;
 
-		try {
-			readHeader(names, Function.identity());
-			readHeader(types, this::convertToType);
-		} catch (final IOException e) {
-			logger.error("An error occurred whilst deserializing: %s%n", e.getMessage());
-		}
-	}
-
-	private TypePair convertToType (final String s) {
-		if (s == null) {
-			return null;
-		}
-
-		final Class<?> cached = RESOLVED_TYPE_CACHE.get(s);
-		if (cached != null) {
-			return new TypePair(cached, s);
-		}
-
-		String key = GENERIC_ARITY_PATTERN.matcher(s).replaceAll("");
-		final int bracketIndex = key.indexOf("[[");
-		if (bracketIndex >= 0) {
-			key = key.substring(0, bracketIndex);
-		}
-
-		final int commaIndex = key.indexOf(',');
-		if (commaIndex >= 0) {
-			key = key.substring(0, commaIndex);
-		}
-
-		final Class<?> value = typeMap.get(key);
-		if (value == null) {
-			logger.error("Unable to find class corresponding to key '%s'.%n", key);
-			return new TypePair(Object.class, s);
-		}
-
-		RESOLVED_TYPE_CACHE.put(s, value);
-		return new TypePair(value, s);
+		readHeader(names, Function.identity());
+		readHeader(types, WireSchema::resolveHeaderType);
 	}
 
 	private <T> void readHeader (
@@ -211,9 +160,9 @@ public class Deserializer {
 		TypePair propertyType = readType();
 		if (propertyType == null) {
 			if (expectedType != null) {
-				propertyType = new TypePair(expectedType.type, null);
+				propertyType = new TypePair(expectedType.type, null, expectedType.schemaKey);
 			} else {
-				propertyType = new TypePair(Object.class, null);
+				propertyType = new TypePair(Object.class, null, null);
 			}
 		}
 
@@ -274,14 +223,14 @@ public class Deserializer {
 
 	private void parseCollectionProperty (final CollectionProperty property) throws IOException {
 		property.elementType = readType();
-		readProperties(property.properties, property.type.type);
+		readProperties(property.properties, property.type);
 		readItems(property.items, property.elementType);
 	}
 
 	private void parseDictionaryProperty (final DictionaryProperty property) throws IOException {
 		property.keyType = readType();
 		property.valueType = readType();
-		readProperties(property.properties, property.type.type);
+		readProperties(property.properties, property.type);
 		readDictionaryItems(property.items, property.keyType, property.valueType);
 	}
 
@@ -333,63 +282,39 @@ public class Deserializer {
 	}
 
 	private void parseComplexProperty (final ComplexProperty property) throws IOException {
-		readProperties(property.properties, property.type.type);
-	}
-
-	/**
-	 * Resolves a public field on {@code ownerType} using a per-class concurrent
-	 * cache so missing or repeated fields never trigger repeated reflective
-	 * scans or exception stack traces in the hot deserialization loop.
-	 */
-	static Optional<Field> findCachedField (final Class<?> ownerType, final String propertyName) {
-		if (ownerType == null || propertyName == null) {
-			return Optional.empty();
-		}
-
-		final Map<String, Optional<Field>> classFields =
-			FIELD_CACHE.computeIfAbsent(ownerType, c -> new ConcurrentHashMap<>());
-
-		return classFields.computeIfAbsent(propertyName, name -> {
-			try {
-				return Optional.of(ownerType.getField(name));
-			} catch (final NoSuchFieldException e) {
-				return Optional.empty();
-			}
-		});
+		readProperties(property.properties, property.type);
 	}
 
 	@SuppressWarnings({"rawtypes", "unchecked"})
-	private void readProperties (final List properties, final Class ownerType) throws IOException {
+	private void readProperties (final List properties, final TypePair ownerType) throws IOException {
+		final String ownerKey = ownerType != null ? ownerType.schemaKey : null;
 		final int count = readNumber();
 		for (int i = 0; i < count; i++) {
 			final byte elementID = stream.readByte();
 			final String propertyName = readName();
-			final Optional<Field> subPropertyInfo = findCachedField(ownerType, propertyName);
+			final Optional<TypePair> expected = WireSchema.fieldType(ownerKey, propertyName);
 
-			if (!subPropertyInfo.isPresent()) {
+			if (!expected.isPresent()) {
 				logger.error(
 					"No such field '%s' for type '%s'! Skipping.%n"
 					, propertyName
-					, ownerType != null ? ownerType.getSimpleName() : "null");
+					, ownerKey != null ? ownerKey : "null");
 			}
 
-			final Class<?> propertyType =
-				subPropertyInfo.map(Field::getType).orElse(null);
-
 			final Object subProperty = deserialize(
-				elementID, propertyName, new TypePair(propertyType, null));
+				elementID, propertyName, expected.orElse(new TypePair(null, null, null)));
 
 			properties.add(subProperty);
 		}
 	}
 
 	private void parseSimpleProperty (final SimpleProperty property) throws IOException {
-		final Object value = readValue(property.type.type);
+		final Object value = readValue(property.type);
 		property.value = value;
 		property.obj = value;
 	}
 
-	private Object readValue (final Class<?> expectedType) throws IOException {
+	private Object readValue (final TypePair expectedType) throws IOException {
 		if (!stream.readBoolean()) {
 			return null;
 		}
@@ -397,65 +322,63 @@ public class Deserializer {
 		return readValueCore(expectedType);
 	}
 
-	private Object readValueCore (final Class<?> expectedType) throws IOException {
-		try {
-			if (expectedType == int.class || expectedType == Integer.class) {
-				return stream.readInt();
-			}
+	private Object readValueCore (final TypePair expectedType) throws IOException {
+		final Class<?> javaType = expectedType != null ? expectedType.type : null;
+		final String schemaKey = expectedType != null ? expectedType.schemaKey : null;
 
-			if (expectedType == String.class) {
-				return readCSharpString();
-			}
-
-			if (expectedType == boolean.class || expectedType == Boolean.class) {
-				return stream.readBoolean();
-			}
-
-			if (expectedType == float.class || expectedType == Float.class) {
-				return stream.readFloat();
-			}
-
-			if (expectedType == UUID.class) {
-				return readGuid();
-			}
-
-			if (expectedType == UnsignedInteger.class) {
-				return UnsignedInteger.valueOf((long) stream.readInt());
-			}
-
-			if (expectedType == Byte[].class || expectedType == byte[].class) {
-				final int length = readNumber();
-				if (length < 1) {
-					return null;
-				}
-
-				final byte[] buffer = new byte[sane(length)];
-				stream.readFully(buffer);
-				return boxBytes(buffer);
-			}
-
-			if (expectedType != null && expectedType.isEnum()) {
-				return readEnumeration(expectedType);
-			}
-		} catch (final Exception e) {
-			logger.error("Unable to read property value: %s%n", e.getMessage());
+		if (javaType == int.class || javaType == Integer.class) {
+			return stream.readInt();
 		}
 
-		if (expectedType != null) {
-			final String typeName = readCSharpString();
-			final Class<?> javaType = typeMap.get(typeName);
+		if (javaType == String.class) {
+			return readCSharpString();
+		}
 
-			if (javaType == null) {
+		if (javaType == boolean.class || javaType == Boolean.class) {
+			return stream.readBoolean();
+		}
+
+		if (javaType == float.class || javaType == Float.class) {
+			return stream.readFloat();
+		}
+
+		if (javaType == UUID.class) {
+			return readGuid();
+		}
+
+		if (javaType == UnsignedInteger.class) {
+			return UnsignedInteger.valueOf((long) stream.readInt());
+		}
+
+		if (javaType == Byte[].class || javaType == byte[].class) {
+			final int length = readNumber();
+			if (length < 1) {
+				return null;
+			}
+
+			final byte[] buffer = new byte[sane(length)];
+			stream.readFully(buffer);
+			return boxBytes(buffer);
+		}
+
+		if (schemaKey != null && WireSchema.isEnum(schemaKey)) {
+			return WireSchema.decodeEnum(schemaKey, stream.readInt());
+		}
+
+		if (javaType != null) {
+			final String typeName = readCSharpString();
+			final Class<?> resolved = WireSchema.resolveJavaClass(WireSchema.normalizeKey(typeName));
+
+			if (resolved == null) {
 				logger.error(
 					"No mapping found for type '%s', expected type was '%s'.%n"
-					, typeName, expectedType.getSimpleName());
+					, typeName, javaType.getSimpleName());
 			}
 
-			return javaType;
-		} else {
-			logger.error("Expected type was null in readValueCore.%n");
+			return resolved;
 		}
 
+		logger.error("Expected type was null in readValueCore.%n");
 		return null;
 	}
 
@@ -494,52 +417,6 @@ public class Deserializer {
 		}
 
 		return out;
-	}
-
-	private Object readEnumeration (final Class<?> type) throws IOException {
-		final int value = stream.readInt();
-		final Map<Integer, Object> lookup = ENUM_LOOKUP_CACHE.computeIfAbsent(type, cls -> {
-			final Map<Integer, Object> map = new HashMap<>();
-			final Object[] constants = cls.getEnumConstants();
-			if (constants == null) {
-				return map;
-			}
-
-			Field nField = null;
-			try {
-				nField = cls.getField("n");
-			} catch (final NoSuchFieldException ignored) {
-			}
-
-			for (int i = 0; i < constants.length; i++) {
-				final Object constant = constants[i];
-				if (nField != null) {
-					try {
-						map.put(nField.getInt(constant), constant);
-					} catch (final IllegalAccessException ignored) {
-					}
-				} else {
-					map.put(i, constant);
-				}
-			}
-
-			return map;
-		});
-
-		final Object matched = lookup.get(value);
-		if (matched != null) {
-			return matched;
-		}
-
-		logger.error(
-			"Tried to get enum value index #%d that "
-				+ "didn't exist for enum %s, preserving the raw value.%n"
-			, value, type.getSimpleName());
-
-		// Newer game versions contain enum values this port doesn't know
-		// about. Returning the raw value means it serializes back to the
-		// same bytes instead of corrupting the save with a null.
-		return value;
 	}
 
 	private Property createProperty (

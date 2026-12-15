@@ -19,9 +19,8 @@
 package uk.me.mantas.eternity.save.model;
 
 import com.google.common.primitives.UnsignedInteger;
-import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.EternityDateTime;
-import uk.me.mantas.eternity.game.EternityTimeInterval;
+import uk.me.mantas.eternity.serializer.WireEnumValue;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
@@ -39,8 +38,7 @@ public final class TypedValue {
 
 	/**
 	 * {@code text} as the type of {@code current}: a number, a boolean, an
-	 * unsigned int, the seconds of a date or time interval, the name of an enum
-	 * constant, or text.
+	 * unsigned int, the name of a domain or declarative enum constant, or text.
 	 *
 	 * @throws WriteRefusedException when the text is not one of that type
 	 */
@@ -50,10 +48,7 @@ public final class TypedValue {
 		}
 
 		try {
-			if (current instanceof Integer
-				|| current instanceof EternityDateTime
-				|| current instanceof EternityTimeInterval) {
-
+			if (current instanceof Integer) {
 				return Integer.parseInt(text.trim());
 			}
 
@@ -80,10 +75,19 @@ public final class TypedValue {
 			throw refused(text, current);
 		}
 
-		if (current.getClass().isEnum()) {
+		if (current instanceof WireEnumValue) {
+			final WireEnumValue cur = (WireEnumValue) current;
+			final Optional<Object> matched = WireSchema.enumByName(cur.schemaKey(), text);
+			if (matched.isPresent()) {
+				return matched.get();
+			}
+
+			throw refused(text, current);
+		}
+
+		if (current instanceof Enum<?>) {
 			for (final Object constant : current.getClass().getEnumConstants()) {
-				final Optional<String> name = EKUtils.enumConstantName(constant);
-				if (name.isPresent() && name.get().equals(text)) {
+				if (((Enum<?>) constant).name().equals(text)) {
 					return constant;
 				}
 			}
@@ -101,24 +105,28 @@ public final class TypedValue {
 
 	/**
 	 * Parses {@code text} for a supported scalar-wrapped complex property
-	 * ({@link EternityDateTime} or {@link EternityTimeInterval}) using its
-	 * declared {@link ComplexProperty#type}, without requiring a materialized
-	 * mirror object.
+	 * ({@code EternityDateTime} or {@code EternityTimeInterval}) using its
+	 * declared {@link WireSchema} key.
 	 */
 	public static Object fromComplex (final ComplexProperty property, final String text)
 		throws WriteRefusedException {
 
-		final Class<?> type = property != null && property.type != null ? property.type.type : null;
-		if (type == EternityDateTime.class || type == EternityTimeInterval.class) {
+		final String schemaKey = property != null && property.type != null
+			? property.type.schemaKey : null;
+		if (WireSchema.ETERNITY_DATE_TIME.equals(schemaKey)
+			|| WireSchema.ETERNITY_TIME_INTERVAL.equals(schemaKey)) {
+
 			try {
 				return Integer.parseInt(text.trim());
 			} catch (final IllegalArgumentException e) {
-				throw new WriteRefusedException(
-					"'" + text + "' is not a " + type.getSimpleName() + ".");
+				throw new WriteRefusedException("'" + text + "' is not a " + schemaKey + ".");
 			}
 		}
 
-		final String label = type != null ? type.getSimpleName() : "nothing";
+		final String label = schemaKey != null
+			? schemaKey
+			: (property != null && property.type != null && property.type.type != null
+				? property.type.type.getSimpleName() : "nothing");
 		throw new WriteRefusedException(
 			"'" + text + "' cannot be written where the save holds a " + label + ".");
 	}
@@ -138,7 +146,7 @@ public final class TypedValue {
 			} catch (final WriteRefusedException refused) {
 				throw new WriteRefusedException(what + ": " + refused.getMessage() + " Nothing was changed.");
 			}
-		} else if (current != null && value != null && current.getClass() == value.getClass()) {
+		} else if (sameType(current, value)) {
 			typed = value;
 		} else {
 			throw new WriteRefusedException(what + " holds a " + typeOf(current)
@@ -148,6 +156,18 @@ public final class TypedValue {
 		Property.update(property, typed);
 	}
 
+	private static boolean sameType (final Object current, final Object value) {
+		if (current == null || value == null) {
+			return false;
+		}
+
+		if (current instanceof WireEnumValue && value instanceof WireEnumValue) {
+			return ((WireEnumValue) current).schemaKey().equals(((WireEnumValue) value).schemaKey());
+		}
+
+		return current.getClass() == value.getClass();
+	}
+
 	private static WriteRefusedException refused (final String text, final Object current) {
 		return new WriteRefusedException("'" + text + "' is not a " + typeOf(current) + ".");
 	}
@@ -155,6 +175,10 @@ public final class TypedValue {
 	private static String typeOf (final Object value) {
 		if (value == null) {
 			return "nothing";
+		}
+
+		if (value instanceof WireEnumValue) {
+			return ((WireEnumValue) value).schemaKey();
 		}
 
 		return value.getClass().getSimpleName();

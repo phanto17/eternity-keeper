@@ -1,0 +1,4069 @@
+{
+  "aliases": {
+    "Phrase[]": "System.String[]"
+  },
+  "enums": {
+    "AIController+AISummonType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.AIController$AISummonType",
+      "values": [
+        "NotSummoned",
+        "AnimalCompanion",
+        "Summoned",
+        "Pet"
+      ]
+    },
+    "AIController+AggressionType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.AIController$AggressionType",
+      "values": [
+        "DefendMyself",
+        "Passive",
+        "Defensive",
+        "Aggressive"
+      ]
+    },
+    "AbilityMod+AbilityModType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.AbilityMod$AbilityModType",
+      "values": [
+        "AdditionalUse",
+        "AddAbilityStatusEffects",
+        "AddAttackStatusEffects",
+        "AttackAccuracyBonus",
+        "WoundThresholdAdjustment",
+        "NegativeReligiousTraitMultiplier",
+        "FinishingBlowDamagePercentAdjustment",
+        "AttackDTBypass",
+        "AttackSpeedMultiplier",
+        "ReplaceParticleFX",
+        "AddAttackStatusEffectOnCasterOnly"
+      ]
+    },
+    "AchievementTracker+TrackedAchievementStat": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.AchievementTracker$TrackedAchievementStat",
+      "values": [
+        "CompletedGame",
+        "CompletedAct1",
+        "CompletedAct2",
+        "CompletedAct3",
+        "NumPrimaryCompanionsGained",
+        "NumAdventuresCreated",
+        "NumPartyMemberKnockouts",
+        "ExpertModeOn",
+        "TrialOfIronOn",
+        "PathOfTheDamnedOn",
+        "NumUniqueEnchantmentsCreated",
+        "NumUniqueFoodItemsCreated",
+        "NumUniqueScrollsCreated",
+        "NumUniquePotionsCreated",
+        "NumTrapItemsUsed",
+        "NumRestsUsed",
+        "NumEnemiesKilled",
+        "NumStrongholdUpgrades",
+        "NumDragonsKilled",
+        "NumUniqueMapsVisited",
+        "NumDispositionsAtLevel",
+        "NumGodsAppeased",
+        "BackedGame",
+        "NumLevelsOfOdNua",
+        "NumUniquePX1MapsVisited",
+        "NumPX1BountysCompleted",
+        "NumPX1PrimaryCompanionsGained",
+        "NumPX1DragonsKilled",
+        "NumSoulboundWeaponsFullyUnlocked",
+        "PX1DoorOfDurgansBatteryOpened",
+        "PX1RestartedWhiteForge",
+        "PX1CompletedSiegeofCragholdt",
+        "NumUniqueStrongholdAdventureTypesCompleted",
+        "DefendedPositionAsStrongholdMaster",
+        "NumPX2PrimaryCompanionsGained",
+        "NumWeaponOrShieldsLegendaryEnchanted",
+        "NumArmorsLegendaryEnchanted",
+        "PX2DefeatedMenaceOfMowrghekIen",
+        "PX2ReachedReliquaryInAbbey",
+        "PX2StoppedThreatSeenInDreams",
+        "NumPX2DragonsKilled",
+        "NumArchmagesKilled",
+        "NumPX2BountiesCompleted",
+        "Count"
+      ]
+    },
+    "AppearancePiece+ArmorType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.AppearancePiece$ArmorType",
+      "values": [
+        "None",
+        "Cloth",
+        "Padded",
+        "Hide",
+        "Leather",
+        "Scale",
+        "Mail",
+        "Brigandine",
+        "Plate",
+        "BreastPlate"
+      ]
+    },
+    "AppearancePiece+BodyPiece": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.AppearancePiece$BodyPiece",
+      "values": [
+        "None",
+        "Body",
+        "Boots",
+        "Cape",
+        "Gloves",
+        "Helm",
+        "Hair",
+        "Head",
+        "FacialHair"
+      ]
+    },
+    "AttackBase+EffectAttachType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.AttackBase$EffectAttachType",
+      "values": [
+        "RightHand",
+        "LeftHand",
+        "BothHands",
+        "Mouth",
+        "Tail",
+        "Head",
+        "Chest",
+        "LeftFoot",
+        "RightFoot",
+        "Hips",
+        "ElbowRight",
+        "ElbowLeft",
+        "LeftEye",
+        "RightEye",
+        "Root",
+        "Fx_Bone_01",
+        "Fx_Bone_02",
+        "Fx_Bone_03",
+        "Fx_Bone_04",
+        "Fx_Bone_05",
+        "Fx_Bone_06",
+        "Fx_Bone_07",
+        "Fx_Bone_08",
+        "Fx_Bone_09",
+        "Fx_Bone_10"
+      ]
+    },
+    "CharacterStats+AttributeScoreType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$AttributeScoreType",
+      "values": [
+        "Resolve",
+        "Might",
+        "Dexterity",
+        "Intellect",
+        "Constitution",
+        "Perception",
+        "Count"
+      ]
+    },
+    "CharacterStats+Background": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$Background",
+      "values": [
+        "Undefined",
+        "Aristocrat",
+        "Artist",
+        "Colonist",
+        "Dissident",
+        "Drifter",
+        "Explorer",
+        "Hunter",
+        "Laborer",
+        "Mercenary",
+        "Merchant",
+        "Mystic",
+        "Philosopher",
+        "Priest",
+        "Raider",
+        "Slave",
+        "Scholar",
+        "Scientist",
+        "Farmer",
+        "Soldier",
+        "Midwife",
+        "Gentry",
+        "Trapper",
+        "Count"
+      ]
+    },
+    "CharacterStats+Class": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$Class",
+      "values": [
+        "Undefined",
+        "Fighter",
+        "Rogue",
+        "Priest",
+        "Wizard",
+        "Barbarian",
+        "Ranger",
+        "Druid",
+        "Paladin",
+        "Monk",
+        "Cipher",
+        "Chanter",
+        "Troll",
+        "Ogre",
+        "Wolf",
+        "Spider",
+        "Ooze",
+        "Stelgaer",
+        "Imp",
+        "DankSpore",
+        "SwampLurker",
+        "Eoten",
+        "Xaurip",
+        "Vithrack",
+        "WillOWisp",
+        "Delemgan",
+        "Pwgra",
+        "Wurm",
+        "Skuldr",
+        "Drake",
+        "SkyDragon",
+        "AdraDragon",
+        "Blight",
+        "Animat",
+        "FleshConstruct",
+        "Shadow",
+        "Phantom",
+        "CeanGwla",
+        "Skeleton",
+        "Revenant",
+        "Gul",
+        "Dargul",
+        "Fampyr",
+        "Wicht",
+        "Beetle",
+        "AnimalCompanion",
+        "WeakEnemy",
+        "HeraldOfWoedica",
+        "PriestOfWoedica",
+        "Lagufaeth",
+        "Lich",
+        "Eyeless",
+        "Kraken",
+        "PlayerTrap",
+        "Count"
+      ]
+    },
+    "CharacterStats+Culture": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$Culture",
+      "values": [
+        "Undefined",
+        "Aedyr",
+        "DeadfireArchipelago",
+        "IxamitlPlains",
+        "OldVailia",
+        "Ruatai",
+        "TheLivingLands",
+        "TheWhiteThatWends",
+        "TheDyrwood",
+        "TheVailianRepublics",
+        "Nassitaq",
+        "EirGlanfath",
+        "Count"
+      ]
+    },
+    "CharacterStats+DefenseType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$DefenseType",
+      "values": [
+        "Deflect",
+        "Fortitude",
+        "Reflex",
+        "Will",
+        "Count",
+        "None"
+      ]
+    },
+    "CharacterStats+EffectType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$EffectType",
+      "values": [
+        "Beneficial",
+        "Hostile",
+        "All"
+      ]
+    },
+    "CharacterStats+FatigueLevel": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$FatigueLevel",
+      "values": [
+        "None",
+        "Minor",
+        "Major",
+        "Critical"
+      ]
+    },
+    "CharacterStats+LoreRevealStatus": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$LoreRevealStatus",
+      "values": [
+        "Nothing",
+        "Health",
+        "HealthDefense",
+        "HealthDefenseDT",
+        "Count"
+      ]
+    },
+    "CharacterStats+NoiseLevelType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$NoiseLevelType",
+      "values": [
+        "Quiet",
+        "Loud",
+        "ExtremelyLoud"
+      ]
+    },
+    "CharacterStats+PerceptionAdjustment": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$PerceptionAdjustment",
+      "values": [
+        "Supernatural",
+        "Keen",
+        "Normal",
+        "Poor",
+        "Oblivious"
+      ]
+    },
+    "CharacterStats+Race": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$Race",
+      "values": [
+        "Undefined",
+        "Human",
+        "Elf",
+        "Dwarf",
+        "Godlike",
+        "Orlan",
+        "Undead_DO_NOT_USE",
+        "Aumaua",
+        "Faunal_DO_NOT_USE",
+        "Giant_DO_NOT_USE",
+        "Beast",
+        "Primordial",
+        "Spirit",
+        "Vessel",
+        "Wilder",
+        "Count"
+      ]
+    },
+    "CharacterStats+SkillType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$SkillType",
+      "values": [
+        "Stealth",
+        "Athletics",
+        "Lore",
+        "Mechanics",
+        "Survival",
+        "Crafting",
+        "Count"
+      ]
+    },
+    "CharacterStats+Subrace": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CharacterStats$Subrace",
+      "values": [
+        "Undefined",
+        "Meadow_Human",
+        "Ocean_Human",
+        "Savannah_Human",
+        "Wood_Elf",
+        "Snow_Elf",
+        "Mountain_Dwarf",
+        "Boreal_Dwarf",
+        "Death_Godlike",
+        "Fire_Godlike",
+        "Nature_Godlike",
+        "Moon_Godlike",
+        "Hearth_Orlan",
+        "Wild_Orlan",
+        "Coastal_Aumaua",
+        "Island_Aumaua",
+        "Avian_Godlike",
+        "Advanced_Construct"
+      ]
+    },
+    "CompanionNames+Companions": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.CompanionNames$Companions",
+      "values": [
+        "Invalid",
+        "Eder",
+        "Priest",
+        "Caroc",
+        "Aloth",
+        "Kana",
+        "Sagani",
+        "Pallegina",
+        "Mother",
+        "Hiravias",
+        "Calisca",
+        "Heodan",
+        "Monk",
+        "Maneha",
+        "Px2TalkingItem"
+      ]
+    },
+    "DamagePacket+DamageType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.DamagePacket$DamageType",
+      "values": [
+        "Slash",
+        "Crush",
+        "Pierce",
+        "Burn",
+        "Freeze",
+        "Shock",
+        "Corrode",
+        "Count",
+        "None",
+        "All",
+        "Raw"
+      ]
+    },
+    "DatabaseString+StringTableType": {
+      "explicit": true,
+      "typeKey": "uk.me.mantas.eternity.game.DatabaseString$StringTableType",
+      "values": [
+        [
+          "Abilities",
+          6
+        ],
+        [
+          "Afflictions",
+          19
+        ],
+        [
+          "AreaNotifications",
+          9
+        ],
+        [
+          "BackerContent",
+          20
+        ],
+        [
+          "Backstory",
+          942
+        ],
+        [
+          "Characters",
+          4
+        ],
+        [
+          "Cyclopedia",
+          900
+        ],
+        [
+          "Debug",
+          12
+        ],
+        [
+          "Factions",
+          14
+        ],
+        [
+          "Gui",
+          1
+        ],
+        [
+          "Interactables",
+          10
+        ],
+        [
+          "ItemMods",
+          16
+        ],
+        [
+          "Items",
+          5
+        ],
+        [
+          "LoadingTips",
+          15
+        ],
+        [
+          "Maps",
+          17
+        ],
+        [
+          "Recipes",
+          13
+        ],
+        [
+          "Stronghold",
+          938
+        ],
+        [
+          "Tutorial",
+          7
+        ],
+        [
+          "Unassigned",
+          0
+        ]
+      ]
+    },
+    "DifficultyScaling+Scaler": {
+      "explicit": true,
+      "typeKey": "uk.me.mantas.eternity.game.DifficultyScaling$Scaler",
+      "values": [
+        [
+          "NONE",
+          0
+        ],
+        [
+          "PX1_HIGH_LEVEL",
+          1
+        ],
+        [
+          "ACT4_HIGH_LEVEL",
+          2
+        ],
+        [
+          "PX1_HIGH_LEVEL_AND_ACT4_HIGH_LEVEL",
+          3
+        ],
+        [
+          "ELMSHORE_HIGH_LEVEL",
+          4
+        ],
+        [
+          "PX1_HIGH_LEVEL_AND_ELMSHORE_HIGH_LEVEL",
+          5
+        ],
+        [
+          "PX2_HIGH_LEVEL",
+          8
+        ],
+        [
+          "PX2_HIGH_LEVEL_AND_ACT4_HIGH_LEVEL",
+          10
+        ],
+        [
+          "PX2_HIGH_LEVEL_AND_ELMSHORE_HIGH_LEVEL",
+          12
+        ]
+      ]
+    },
+    "Equippable+EquipmentSlot": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Equippable$EquipmentSlot",
+      "values": [
+        "Head",
+        "Neck",
+        "Armor",
+        "RightRing",
+        "LeftRing",
+        "Hands",
+        "Cape",
+        "Feet",
+        "Waist",
+        "Grimoire",
+        "Pet",
+        "PrimaryWeapon",
+        "SecondaryWeapon",
+        "Count",
+        "PrimaryWeapon2",
+        "SecondaryWeapon2",
+        "None"
+      ]
+    },
+    "Faction+Relationship": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Faction$Relationship",
+      "values": [
+        "Neutral",
+        "Hostile",
+        "Friendly"
+      ]
+    },
+    "FactionName": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.FactionName",
+      "values": [
+        "None",
+        "GildedVale",
+        "DefianceBay",
+        "Dyrford",
+        "TwinElms",
+        "KnightsOfTheCrucible",
+        "TheDozens",
+        "DunrydRow",
+        "HouseDoemenel",
+        "EthikNol",
+        "OvatesOfTheGoldenGrove",
+        "TheFangs",
+        "Stalwart"
+      ]
+    },
+    "GameDifficulty": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.GameDifficulty",
+      "values": [
+        "Easy",
+        "Normal",
+        "Hard",
+        "PathOfTheDamned",
+        "StoryTime"
+      ]
+    },
+    "Gender": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Gender",
+      "values": [
+        "Male",
+        "Female",
+        "Neuter"
+      ]
+    },
+    "GenericAbility+AbilityType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.GenericAbility$AbilityType",
+      "values": [
+        "Undefined",
+        "Equipment",
+        "Ring",
+        "Spell",
+        "Attribute",
+        "Ability",
+        "Talent",
+        "Consumable",
+        "Racial",
+        "WeaponOrShield",
+        "Trap",
+        "Count"
+      ]
+    },
+    "GenericTalent+TalentCategory": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.GenericTalent$TalentCategory",
+      "values": [
+        "Undefined",
+        "Class",
+        "Offense",
+        "Defense",
+        "MixedOrUtility"
+      ]
+    },
+    "GenericTalent+TalentType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.GenericTalent$TalentType",
+      "values": [
+        "GrantNewAbility",
+        "ModExistingAbility"
+      ]
+    },
+    "HitType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.HitType",
+      "values": [
+        "MISS",
+        "GRAZE",
+        "HIT",
+        "CRIT",
+        "NONE"
+      ]
+    },
+    "Item+ItemLocation": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Item$ItemLocation",
+      "values": [
+        "Stored",
+        "Equipped",
+        "Prefab",
+        "Dragged"
+      ]
+    },
+    "Item+UIDragDropSoundType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Item$UIDragDropSoundType",
+      "values": [
+        "Armor_Plate",
+        "Armor_Chain",
+        "Armor_Leather",
+        "Armor_Cloth",
+        "Consumable_Potion",
+        "Consumable_Food",
+        "Consumable_Drugs",
+        "Loot_Scroll",
+        "Loot_Book",
+        "Loot_Generic_Jewelry",
+        "Loot_Keys",
+        "Loot_Gems",
+        "Loot_CreatureParts",
+        "Loot_Generic",
+        "Special_CampingSupplies",
+        "Special_LockPick",
+        "Special_GrapplingHookRope",
+        "Special_Torches",
+        "Weapon_SwordSmall",
+        "Weapon_SwordLarge",
+        "Weapon_StaffClub",
+        "Weapon_Wand",
+        "Weapon_Bow",
+        "Weapon_Crossbow",
+        "Weapon_Guns",
+        "Weapon_Mace",
+        "Weapon_Flail",
+        "Weapon_Dagger",
+        "Weapon_Shield",
+        "Loot_Ring",
+        "Loot_Necklace",
+        "Loot_Figurine",
+        "Consumable_Drink",
+        "Abydon_Hammer"
+      ]
+    },
+    "Item+UIEquipSoundType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Item$UIEquipSoundType",
+      "values": [
+        "Default",
+        "Armor_Plate",
+        "Armor_Chain",
+        "Armor_Leather",
+        "Armor_Cloth",
+        "Weapon_SwordSmall",
+        "Weapon_SwordLarge",
+        "Weapon_StaffClub",
+        "Weapon_Wand",
+        "Weapon_Bow",
+        "Weapon_Crossbow",
+        "Weapon_Guns",
+        "Weapon_Mace",
+        "Weapon_Flail",
+        "Jewelry_Necklace",
+        "Jewelry_Rings",
+        "Misc_Grimoire",
+        "Misc_Pet",
+        "Weapon_Dagger",
+        "Weapon_Shield",
+        "Abydon_Hammer"
+      ]
+    },
+    "ItemMod+EnchantCategory": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.ItemMod$EnchantCategory",
+      "values": [
+        "None",
+        "Quality",
+        "Lashing",
+        "Slaying",
+        "Proofing",
+        "Attributes",
+        "Unique",
+        "WhiteForge"
+      ]
+    },
+    "ItemMod+TargetMode": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.ItemMod$TargetMode",
+      "values": [
+        "Self",
+        "Enemy"
+      ]
+    },
+    "ItemMod+TriggerMode": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.ItemMod$TriggerMode",
+      "values": [
+        "OnUI",
+        "OnScoringCriticalHit",
+        "OnBeingCriticallyHit",
+        "OnUnconscious",
+        "AsSecondaryAttack",
+        "OnSpiritShift",
+        "OnScoringCritOrHit",
+        "OnBeingCritOrHit",
+        "OnStaminaBelowRatio",
+        "OnScoringKill"
+      ]
+    },
+    "KeyCode": {
+      "explicit": true,
+      "typeKey": "uk.me.mantas.eternity.game.KeyCode",
+      "values": [
+        [
+          "None",
+          0
+        ],
+        [
+          "Backspace",
+          8
+        ],
+        [
+          "Tab",
+          9
+        ],
+        [
+          "Clear",
+          12
+        ],
+        [
+          "Return",
+          13
+        ],
+        [
+          "Pause",
+          19
+        ],
+        [
+          "Escape",
+          27
+        ],
+        [
+          "Space",
+          32
+        ],
+        [
+          "Exclaim",
+          33
+        ],
+        [
+          "DoubleQuote",
+          34
+        ],
+        [
+          "Hash",
+          35
+        ],
+        [
+          "Dollar",
+          36
+        ],
+        [
+          "Ampersand",
+          38
+        ],
+        [
+          "Quote",
+          39
+        ],
+        [
+          "LeftParen",
+          40
+        ],
+        [
+          "RightParen",
+          41
+        ],
+        [
+          "Asterisk",
+          42
+        ],
+        [
+          "Plus",
+          43
+        ],
+        [
+          "Comma",
+          44
+        ],
+        [
+          "Minus",
+          45
+        ],
+        [
+          "Period",
+          46
+        ],
+        [
+          "Slash",
+          47
+        ],
+        [
+          "Alpha0",
+          48
+        ],
+        [
+          "Alpha1",
+          49
+        ],
+        [
+          "Alpha2",
+          50
+        ],
+        [
+          "Alpha3",
+          51
+        ],
+        [
+          "Alpha4",
+          52
+        ],
+        [
+          "Alpha5",
+          53
+        ],
+        [
+          "Alpha6",
+          54
+        ],
+        [
+          "Alpha7",
+          55
+        ],
+        [
+          "Alpha8",
+          56
+        ],
+        [
+          "Alpha9",
+          57
+        ],
+        [
+          "Colon",
+          58
+        ],
+        [
+          "Semicolon",
+          59
+        ],
+        [
+          "Less",
+          60
+        ],
+        [
+          "Equals",
+          61
+        ],
+        [
+          "Greater",
+          62
+        ],
+        [
+          "Question",
+          63
+        ],
+        [
+          "At",
+          64
+        ],
+        [
+          "LeftBracket",
+          91
+        ],
+        [
+          "Backslash",
+          92
+        ],
+        [
+          "RightBracket",
+          93
+        ],
+        [
+          "Caret",
+          94
+        ],
+        [
+          "Underscore",
+          95
+        ],
+        [
+          "BackQuote",
+          96
+        ],
+        [
+          "A",
+          97
+        ],
+        [
+          "B",
+          98
+        ],
+        [
+          "C",
+          99
+        ],
+        [
+          "D",
+          100
+        ],
+        [
+          "E",
+          101
+        ],
+        [
+          "F",
+          102
+        ],
+        [
+          "G",
+          103
+        ],
+        [
+          "H",
+          104
+        ],
+        [
+          "I",
+          105
+        ],
+        [
+          "J",
+          106
+        ],
+        [
+          "K",
+          107
+        ],
+        [
+          "L",
+          108
+        ],
+        [
+          "M",
+          109
+        ],
+        [
+          "N",
+          110
+        ],
+        [
+          "O",
+          111
+        ],
+        [
+          "P",
+          112
+        ],
+        [
+          "Q",
+          113
+        ],
+        [
+          "R",
+          114
+        ],
+        [
+          "S",
+          115
+        ],
+        [
+          "T",
+          116
+        ],
+        [
+          "U",
+          117
+        ],
+        [
+          "V",
+          118
+        ],
+        [
+          "W",
+          119
+        ],
+        [
+          "X",
+          120
+        ],
+        [
+          "Y",
+          121
+        ],
+        [
+          "Z",
+          122
+        ],
+        [
+          "Delete",
+          127
+        ],
+        [
+          "Keypad0",
+          256
+        ],
+        [
+          "Keypad1",
+          257
+        ],
+        [
+          "Keypad2",
+          258
+        ],
+        [
+          "Keypad3",
+          259
+        ],
+        [
+          "Keypad4",
+          260
+        ],
+        [
+          "Keypad5",
+          261
+        ],
+        [
+          "Keypad6",
+          262
+        ],
+        [
+          "Keypad7",
+          263
+        ],
+        [
+          "Keypad8",
+          264
+        ],
+        [
+          "Keypad9",
+          265
+        ],
+        [
+          "KeypadPeriod",
+          266
+        ],
+        [
+          "KeypadDivide",
+          267
+        ],
+        [
+          "KeypadMultiply",
+          268
+        ],
+        [
+          "KeypadMinus",
+          269
+        ],
+        [
+          "KeypadPlus",
+          270
+        ],
+        [
+          "KeypadEnter",
+          271
+        ],
+        [
+          "KeypadEquals",
+          272
+        ],
+        [
+          "UpArrow",
+          273
+        ],
+        [
+          "DownArrow",
+          274
+        ],
+        [
+          "RightArrow",
+          275
+        ],
+        [
+          "LeftArrow",
+          276
+        ],
+        [
+          "Insert",
+          277
+        ],
+        [
+          "Home",
+          278
+        ],
+        [
+          "End",
+          279
+        ],
+        [
+          "PageUp",
+          280
+        ],
+        [
+          "PageDown",
+          281
+        ],
+        [
+          "F1",
+          282
+        ],
+        [
+          "F2",
+          283
+        ],
+        [
+          "F3",
+          284
+        ],
+        [
+          "F4",
+          285
+        ],
+        [
+          "F5",
+          286
+        ],
+        [
+          "F6",
+          287
+        ],
+        [
+          "F7",
+          288
+        ],
+        [
+          "F8",
+          289
+        ],
+        [
+          "F9",
+          290
+        ],
+        [
+          "F10",
+          291
+        ],
+        [
+          "F11",
+          292
+        ],
+        [
+          "F12",
+          293
+        ],
+        [
+          "F13",
+          294
+        ],
+        [
+          "F14",
+          295
+        ],
+        [
+          "F15",
+          296
+        ],
+        [
+          "Numlock",
+          300
+        ],
+        [
+          "CapsLock",
+          301
+        ],
+        [
+          "ScrollLock",
+          302
+        ],
+        [
+          "RightShift",
+          303
+        ],
+        [
+          "LeftShift",
+          304
+        ],
+        [
+          "RightControl",
+          305
+        ],
+        [
+          "LeftControl",
+          306
+        ],
+        [
+          "RightAlt",
+          307
+        ],
+        [
+          "LeftAlt",
+          308
+        ],
+        [
+          "RightApple",
+          309
+        ],
+        [
+          "RightCommand",
+          309
+        ],
+        [
+          "LeftApple",
+          310
+        ],
+        [
+          "LeftCommand",
+          310
+        ],
+        [
+          "LeftWindows",
+          311
+        ],
+        [
+          "RightWindows",
+          312
+        ],
+        [
+          "AltGr",
+          313
+        ],
+        [
+          "Help",
+          315
+        ],
+        [
+          "Print",
+          316
+        ],
+        [
+          "SysReq",
+          317
+        ],
+        [
+          "Break",
+          318
+        ],
+        [
+          "Menu",
+          319
+        ],
+        [
+          "Mouse0",
+          323
+        ],
+        [
+          "Mouse1",
+          324
+        ],
+        [
+          "Mouse2",
+          325
+        ],
+        [
+          "Mouse3",
+          326
+        ],
+        [
+          "Mouse4",
+          327
+        ],
+        [
+          "Mouse5",
+          328
+        ],
+        [
+          "Mouse6",
+          329
+        ],
+        [
+          "JoystickButton0",
+          330
+        ],
+        [
+          "JoystickButton1",
+          331
+        ],
+        [
+          "JoystickButton2",
+          332
+        ],
+        [
+          "JoystickButton3",
+          333
+        ],
+        [
+          "JoystickButton4",
+          334
+        ],
+        [
+          "JoystickButton5",
+          335
+        ],
+        [
+          "JoystickButton6",
+          336
+        ],
+        [
+          "JoystickButton7",
+          337
+        ],
+        [
+          "JoystickButton8",
+          338
+        ],
+        [
+          "JoystickButton9",
+          339
+        ],
+        [
+          "JoystickButton10",
+          340
+        ],
+        [
+          "JoystickButton11",
+          341
+        ],
+        [
+          "JoystickButton12",
+          342
+        ],
+        [
+          "JoystickButton13",
+          343
+        ],
+        [
+          "JoystickButton14",
+          344
+        ],
+        [
+          "JoystickButton15",
+          345
+        ],
+        [
+          "JoystickButton16",
+          346
+        ],
+        [
+          "JoystickButton17",
+          347
+        ],
+        [
+          "JoystickButton18",
+          348
+        ],
+        [
+          "JoystickButton19",
+          349
+        ],
+        [
+          "Joystick1Button0",
+          350
+        ],
+        [
+          "Joystick1Button1",
+          351
+        ],
+        [
+          "Joystick1Button2",
+          352
+        ],
+        [
+          "Joystick1Button3",
+          353
+        ],
+        [
+          "Joystick1Button4",
+          354
+        ],
+        [
+          "Joystick1Button5",
+          355
+        ],
+        [
+          "Joystick1Button6",
+          356
+        ],
+        [
+          "Joystick1Button7",
+          357
+        ],
+        [
+          "Joystick1Button8",
+          358
+        ],
+        [
+          "Joystick1Button9",
+          359
+        ],
+        [
+          "Joystick1Button10",
+          360
+        ],
+        [
+          "Joystick1Button11",
+          361
+        ],
+        [
+          "Joystick1Button12",
+          362
+        ],
+        [
+          "Joystick1Button13",
+          363
+        ],
+        [
+          "Joystick1Button14",
+          364
+        ],
+        [
+          "Joystick1Button15",
+          365
+        ],
+        [
+          "Joystick1Button16",
+          366
+        ],
+        [
+          "Joystick1Button17",
+          367
+        ],
+        [
+          "Joystick1Button18",
+          368
+        ],
+        [
+          "Joystick1Button19",
+          369
+        ],
+        [
+          "Joystick2Button0",
+          370
+        ],
+        [
+          "Joystick2Button1",
+          371
+        ],
+        [
+          "Joystick2Button2",
+          372
+        ],
+        [
+          "Joystick2Button3",
+          373
+        ],
+        [
+          "Joystick2Button4",
+          374
+        ],
+        [
+          "Joystick2Button5",
+          375
+        ],
+        [
+          "Joystick2Button6",
+          376
+        ],
+        [
+          "Joystick2Button7",
+          377
+        ],
+        [
+          "Joystick2Button8",
+          378
+        ],
+        [
+          "Joystick2Button9",
+          379
+        ],
+        [
+          "Joystick2Button10",
+          380
+        ],
+        [
+          "Joystick2Button11",
+          381
+        ],
+        [
+          "Joystick2Button12",
+          382
+        ],
+        [
+          "Joystick2Button13",
+          383
+        ],
+        [
+          "Joystick2Button14",
+          384
+        ],
+        [
+          "Joystick2Button15",
+          385
+        ],
+        [
+          "Joystick2Button16",
+          386
+        ],
+        [
+          "Joystick2Button17",
+          387
+        ],
+        [
+          "Joystick2Button18",
+          388
+        ],
+        [
+          "Joystick2Button19",
+          389
+        ],
+        [
+          "Joystick3Button0",
+          390
+        ],
+        [
+          "Joystick3Button1",
+          391
+        ],
+        [
+          "Joystick3Button2",
+          392
+        ],
+        [
+          "Joystick3Button3",
+          393
+        ],
+        [
+          "Joystick3Button4",
+          394
+        ],
+        [
+          "Joystick3Button5",
+          395
+        ],
+        [
+          "Joystick3Button6",
+          396
+        ],
+        [
+          "Joystick3Button7",
+          397
+        ],
+        [
+          "Joystick3Button8",
+          398
+        ],
+        [
+          "Joystick3Button9",
+          399
+        ],
+        [
+          "Joystick3Button10",
+          400
+        ],
+        [
+          "Joystick3Button11",
+          401
+        ],
+        [
+          "Joystick3Button12",
+          402
+        ],
+        [
+          "Joystick3Button13",
+          403
+        ],
+        [
+          "Joystick3Button14",
+          404
+        ],
+        [
+          "Joystick3Button15",
+          405
+        ],
+        [
+          "Joystick3Button16",
+          406
+        ],
+        [
+          "Joystick3Button17",
+          407
+        ],
+        [
+          "Joystick3Button18",
+          408
+        ],
+        [
+          "Joystick3Button19",
+          409
+        ],
+        [
+          "Joystick4Button0",
+          410
+        ],
+        [
+          "Joystick4Button1",
+          411
+        ],
+        [
+          "Joystick4Button2",
+          412
+        ],
+        [
+          "Joystick4Button3",
+          413
+        ],
+        [
+          "Joystick4Button4",
+          414
+        ],
+        [
+          "Joystick4Button5",
+          415
+        ],
+        [
+          "Joystick4Button6",
+          416
+        ],
+        [
+          "Joystick4Button7",
+          417
+        ],
+        [
+          "Joystick4Button8",
+          418
+        ],
+        [
+          "Joystick4Button9",
+          419
+        ],
+        [
+          "Joystick4Button10",
+          420
+        ],
+        [
+          "Joystick4Button11",
+          421
+        ],
+        [
+          "Joystick4Button12",
+          422
+        ],
+        [
+          "Joystick4Button13",
+          423
+        ],
+        [
+          "Joystick4Button14",
+          424
+        ],
+        [
+          "Joystick4Button15",
+          425
+        ],
+        [
+          "Joystick4Button16",
+          426
+        ],
+        [
+          "Joystick4Button17",
+          427
+        ],
+        [
+          "Joystick4Button18",
+          428
+        ],
+        [
+          "Joystick4Button19",
+          429
+        ]
+      ]
+    },
+    "MapData+VisibilityType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.MapData$VisibilityType",
+      "values": [
+        "Locked",
+        "Unlocked",
+        "Hidden",
+        "DeveloperOnly"
+      ]
+    },
+    "NPCAppearance+Race": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.NPCAppearance$Race",
+      "values": [
+        "HUM",
+        "ELF",
+        "DWA",
+        "AUM",
+        "ORL",
+        "GOD"
+      ]
+    },
+    "NPCAppearance+Sex": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.NPCAppearance$Sex",
+      "values": [
+        "Male",
+        "Female"
+      ]
+    },
+    "NPCAppearance+Subrace": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.NPCAppearance$Subrace",
+      "values": [
+        "Undefined",
+        "Meadow_Human",
+        "Ocean_Human",
+        "Savannah_Human",
+        "Wood_Elf",
+        "Snow_Elf",
+        "Mountain_Dwarf",
+        "Boreal_Dwarf",
+        "Death_Godlike",
+        "Fire_Godlike",
+        "Nature_Godlike",
+        "Moon_Godlike",
+        "Hearth_Orlan",
+        "Wild_Orlan",
+        "Coastal_Aumaua",
+        "Island_Aumaua",
+        "Avian_Godlike",
+        "Advanced_Construct"
+      ]
+    },
+    "OCL+State": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.OCL$State",
+      "values": [
+        "Closed",
+        "Open",
+        "Locked",
+        "Sealed",
+        "SealedOpen"
+      ]
+    },
+    "PrerequisiteType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.PrerequisiteType",
+      "values": [
+        "StatusEffectCount",
+        "SummonsCountNotGreaterThan",
+        "EnemiesInAttackRange",
+        "AlliesInFriendlyRadius",
+        "MainTargetOnly",
+        "ExcludeMainTarget",
+        "NoAlliesInFriendlyRadius",
+        "ClosestAllyWithSameTarget",
+        "CasterIsChanting",
+        "CasterPhraseCount",
+        "Friendly",
+        "Hostile",
+        "StaminaPercentBelow",
+        "AlwaysFalse",
+        "UsingRangedWeapon",
+        "Vessel",
+        "UsingMeleeWeapon",
+        "StaminaAmountAtLeast",
+        "StaminaAmountBelow",
+        "FocusBelowMax",
+        "IsRace",
+        "HasGrimoire",
+        "StaminaPercentAtLeast",
+        "EquipmentUnlocked",
+        "IsDragonOrDrake",
+        "CombatTimeAtLeast",
+        "IsClass",
+        "LevelAtLeast",
+        "LevelLowerThanUser",
+        "LevelHigherOrEqualToUser",
+        "HasKeyword",
+        "IsOnMap",
+        "IsSummonedCreature",
+        "SkillAtLeast",
+        "HasAffliction",
+        "IsBackerNpc",
+        "IsKithMale",
+        "IsKithFemale",
+        "StatusEffectCountFromOwner",
+        "HasInflictedMarker",
+        "HasAvailableAction"
+      ]
+    },
+    "Religion+Deity": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Religion$Deity",
+      "values": [
+        "None",
+        "Berath",
+        "Eothas",
+        "Magran",
+        "Skaen",
+        "Wael",
+        "Count"
+      ]
+    },
+    "Religion+PaladinOrder": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Religion$PaladinOrder",
+      "values": [
+        "None",
+        "BleakWalkers",
+        "DarcozziPaladini",
+        "GoldpactKnights",
+        "KindWayfarers",
+        "ShieldbearersOfStElcga",
+        "FrermasMesCancSuolias",
+        "Count"
+      ]
+    },
+    "Reputation+Axis": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Reputation$Axis",
+      "values": [
+        "Positive",
+        "Negative"
+      ]
+    },
+    "Reputation+ChangeStrength": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Reputation$ChangeStrength",
+      "values": [
+        "None",
+        "VeryMinor",
+        "Minor",
+        "Pad1",
+        "Average",
+        "Pad2",
+        "Major",
+        "Pad3",
+        "VeryMajor"
+      ]
+    },
+    "Reputation+RankType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Reputation$RankType",
+      "values": [
+        "Default",
+        "Good",
+        "Bad",
+        "Mixed"
+      ]
+    },
+    "StatusEffect+ApplyType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.StatusEffect$ApplyType",
+      "values": [
+        "ApplyOnTick",
+        "ApplyOverTime",
+        "ApplyAtEnd"
+      ]
+    },
+    "StatusEffect+ModifiedStat": {
+      "explicit": true,
+      "typeKey": "uk.me.mantas.eternity.game.StatusEffect$ModifiedStat",
+      "values": [
+        [
+          "MaxHealth",
+          0
+        ],
+        [
+          "MaxStamina",
+          1
+        ],
+        [
+          "Health",
+          2
+        ],
+        [
+          "Stamina",
+          3
+        ],
+        [
+          "MeleeAccuracy",
+          4
+        ],
+        [
+          "RangedAccuracy",
+          5
+        ],
+        [
+          "Deflection",
+          6
+        ],
+        [
+          "Fortitude",
+          7
+        ],
+        [
+          "Reflex",
+          8
+        ],
+        [
+          "Will",
+          9
+        ],
+        [
+          "StaminaRechargeRate",
+          10
+        ],
+        [
+          "AttackSpeed",
+          11
+        ],
+        [
+          "Stealth",
+          12
+        ],
+        [
+          "BonusDamage",
+          13
+        ],
+        [
+          "DamageThreshhold",
+          14
+        ],
+        [
+          "DamageMinimum",
+          15
+        ],
+        [
+          "MovementRate",
+          16
+        ],
+        [
+          "NonTargetable",
+          17
+        ],
+        [
+          "NonMobile",
+          18
+        ],
+        [
+          "KnockedDown",
+          19
+        ],
+        [
+          "EngagedEnemyCount",
+          20
+        ],
+        [
+          "EngagementRadius",
+          21
+        ],
+        [
+          "EngagementAccuracy",
+          22
+        ],
+        [
+          "EngagementDamage",
+          23
+        ],
+        [
+          "Engageable",
+          24
+        ],
+        [
+          "Damage",
+          25
+        ],
+        [
+          "Stunned",
+          26
+        ],
+        [
+          "BonusUnarmedDamage",
+          27
+        ],
+        [
+          "MeleeAttackDistanceMult",
+          28
+        ],
+        [
+          "RangedAttackDistanceMult",
+          29
+        ],
+        [
+          "MeleeAttackAllOnPath",
+          30
+        ],
+        [
+          "BonusMeleeDamageFromWounds",
+          31
+        ],
+        [
+          "BonusDTFromArmor",
+          32
+        ],
+        [
+          "MeleeMissThresholdDelta_DO_NOT_USE",
+          33
+        ],
+        [
+          "MeleeDamageRangePctIncreaseToMin",
+          34
+        ],
+        [
+          "CanStun",
+          35
+        ],
+        [
+          "SneakAttackOnNearDead",
+          36
+        ],
+        [
+          "MeleeCritThresholdDelta_DO_NOT_USE",
+          37
+        ],
+        [
+          "RangedCritThresholdDelta_DO_NOT_USE",
+          38
+        ],
+        [
+          "CanCripple",
+          39
+        ],
+        [
+          "MarkedPrey",
+          40
+        ],
+        [
+          "SuspendHostileEffects",
+          41
+        ],
+        [
+          "BonusMeleeDamage",
+          42
+        ],
+        [
+          "ImmuneToEngageStop",
+          43
+        ],
+        [
+          "HealthLossPctMult_DO_NOT_USE",
+          44
+        ],
+        [
+          "BonusDamageMult",
+          45
+        ],
+        [
+          "FocusWhenHits",
+          46
+        ],
+        [
+          "BeamDamageMult",
+          47
+        ],
+        [
+          "DrainResolveForDeflection",
+          48
+        ],
+        [
+          "ReapplyDamage",
+          49
+        ],
+        [
+          "ReapplyDamageToNearbyEnemies",
+          50
+        ],
+        [
+          "ReloadSpeed",
+          51
+        ],
+        [
+          "DropTrap",
+          52
+        ],
+        [
+          "StasisShield",
+          53
+        ],
+        [
+          "SuspendBeneficialEffects",
+          54
+        ],
+        [
+          "DamageBasedOnInverseHealth",
+          55
+        ],
+        [
+          "Resolve",
+          56
+        ],
+        [
+          "Might",
+          57
+        ],
+        [
+          "Dexterity",
+          58
+        ],
+        [
+          "Intellect",
+          59
+        ],
+        [
+          "SummonWeapon",
+          60
+        ],
+        [
+          "TransferStamina",
+          61
+        ],
+        [
+          "StaminaRechargeRateMult",
+          62
+        ],
+        [
+          "VesselAccuracy",
+          63
+        ],
+        [
+          "BeastAccuracy",
+          64
+        ],
+        [
+          "WilderAccuracy",
+          65
+        ],
+        [
+          "StunDefense",
+          66
+        ],
+        [
+          "KnockdownDefense",
+          67
+        ],
+        [
+          "PoisonDefense",
+          68
+        ],
+        [
+          "DiseaseDefense",
+          69
+        ],
+        [
+          "DistantEnemyBonus",
+          70
+        ],
+        [
+          "BonusDamageMultOnLowStaminaTarget",
+          71
+        ],
+        [
+          "BonusCritChanceOnSameEnemy",
+          72
+        ],
+        [
+          "BonusAccuracyForNearestAllyOnSameEnemy",
+          73
+        ],
+        [
+          "EnemyCritToHitPercent",
+          74
+        ],
+        [
+          "HostileEffectDurationMult",
+          75
+        ],
+        [
+          "DeflectReflexGrazeToMissPercent",
+          76
+        ],
+        [
+          "FortitudeWillGrazeToMissPercent",
+          77
+        ],
+        [
+          "ExtraStraightBounces",
+          78
+        ],
+        [
+          "DamageToDOT",
+          79
+        ],
+        [
+          "BonusDamageMultIfTargetHasDOT",
+          80
+        ],
+        [
+          "RedirectMeleeAttacks",
+          81
+        ],
+        [
+          "HostileAOEDamageMultiplier",
+          82
+        ],
+        [
+          "ImprovedFlanking",
+          83
+        ],
+        [
+          "DTBypass",
+          84
+        ],
+        [
+          "StealSpell",
+          85
+        ],
+        [
+          "SwapFaction",
+          86
+        ],
+        [
+          "AttackOnMeleeHit",
+          87
+        ],
+        [
+          "MinorSpellReflection",
+          88
+        ],
+        [
+          "Athletics",
+          89
+        ],
+        [
+          "Lore",
+          90
+        ],
+        [
+          "Mechanics",
+          91
+        ],
+        [
+          "Survival",
+          92
+        ],
+        [
+          "Crafting",
+          93
+        ],
+        [
+          "PushDefense",
+          94
+        ],
+        [
+          "WhileStunnedDefense",
+          95
+        ],
+        [
+          "WhileKnockeddownDefense",
+          96
+        ],
+        [
+          "BonusAccuracyOnSameEnemy",
+          97
+        ],
+        [
+          "BonusDamageMultOnSameEnemy",
+          98
+        ],
+        [
+          "Constitution",
+          99
+        ],
+        [
+          "Perception",
+          100
+        ],
+        [
+          "CritHitMultiplierBonus",
+          101
+        ],
+        [
+          "BonusGrazeToHitPercent",
+          102
+        ],
+        [
+          "CanStunOnCrit",
+          103
+        ],
+        [
+          "BonusGrazeToMissPercent",
+          104
+        ],
+        [
+          "BonusCritToHitPercent",
+          105
+        ],
+        [
+          "BonusMissToGrazePercent",
+          106
+        ],
+        [
+          "BonusHitToCritPercent",
+          107
+        ],
+        [
+          "BonusHitToGrazePercent",
+          108
+        ],
+        [
+          "BonusDamageProc",
+          109
+        ],
+        [
+          "Confused",
+          110
+        ],
+        [
+          "BonusMeleeWeaponDamageMult",
+          111
+        ],
+        [
+          "BonusRangedWeaponDamageMult",
+          112
+        ],
+        [
+          "RateOfFireMult",
+          113
+        ],
+        [
+          "ApplyAttackEffects",
+          114
+        ],
+        [
+          "EnemyReflexGrazeToMissPercent",
+          115
+        ],
+        [
+          "StaminaPercent",
+          116
+        ],
+        [
+          "EnemiesNeededToFlankAdj",
+          117
+        ],
+        [
+          "ConcentrationBonus",
+          118
+        ],
+        [
+          "DOTOnHit",
+          119
+        ],
+        [
+          "SpellReflection",
+          120
+        ],
+        [
+          "DisableSpellcasting",
+          121
+        ],
+        [
+          "ResistAffliction",
+          122
+        ],
+        [
+          "PreventDeath",
+          123
+        ],
+        [
+          "AdjustDurationBeneficialEffects",
+          124
+        ],
+        [
+          "DOTTickMult",
+          125
+        ],
+        [
+          "AdjustDurationHostileEffects",
+          126
+        ],
+        [
+          "ResistKeyword",
+          127
+        ],
+        [
+          "TransferDT",
+          128
+        ],
+        [
+          "TransferRandomAttribute",
+          129
+        ],
+        [
+          "Disintegrate",
+          130
+        ],
+        [
+          "BonusAccuracyOnSameEnemyAsExtraObject",
+          131
+        ],
+        [
+          "Duplicate",
+          132
+        ],
+        [
+          "GainStaminaWhenHits",
+          133
+        ],
+        [
+          "CanKnockDownOnCrit",
+          134
+        ],
+        [
+          "BonusAccuracyAtLowStamina",
+          135
+        ],
+        [
+          "BonusDamageMultAtLowStamina",
+          136
+        ],
+        [
+          "BonusDamageMultOnKDSFTarget",
+          137
+        ],
+        [
+          "DamagePlusDOT",
+          138
+        ],
+        [
+          "RangedGrazeReflection",
+          139
+        ],
+        [
+          "EnemyHitToGrazePercent",
+          140
+        ],
+        [
+          "StunDurationMult",
+          141
+        ],
+        [
+          "KnockDownDurationMult",
+          142
+        ],
+        [
+          "BonusArmorDTMultAtLowHealth",
+          143
+        ],
+        [
+          "AccuracyByRace",
+          144
+        ],
+        [
+          "DamageMultByRace",
+          145
+        ],
+        [
+          "Fatigue",
+          146
+        ],
+        [
+          "DUMMY_EFFECT_IncreasedWeaponReach",
+          147
+        ],
+        [
+          "PrimordialAccuracy",
+          148
+        ],
+        [
+          "StopAnimation",
+          149
+        ],
+        [
+          "AddAfflictionImmunity",
+          150
+        ],
+        [
+          "Invisible",
+          151
+        ],
+        [
+          "WoundDelay",
+          152
+        ],
+        [
+          "SpellDamageMult",
+          153
+        ],
+        [
+          "FinishingBlowDamageMult",
+          154
+        ],
+        [
+          "ZealousAuraAoEMult",
+          155
+        ],
+        [
+          "DelayUnconsciousness",
+          156
+        ],
+        [
+          "NegMoveTickMult",
+          157
+        ],
+        [
+          "BonusDamageMultOnFlankedTarget",
+          158
+        ],
+        [
+          "FocusGainMult",
+          159
+        ],
+        [
+          "DisengagementDefense",
+          160
+        ],
+        [
+          "SpellDefense",
+          161
+        ],
+        [
+          "RangedDeflection",
+          162
+        ],
+        [
+          "BonusUsesPerRestPastThree",
+          163
+        ],
+        [
+          "PoisonTickMult",
+          164
+        ],
+        [
+          "DiseaseTickMult",
+          165
+        ],
+        [
+          "StalkersLinkDamageMult",
+          166
+        ],
+        [
+          "DamageToStamina",
+          167
+        ],
+        [
+          "ChanterPhraseAoEMult",
+          168
+        ],
+        [
+          "BonusHealMult",
+          169
+        ],
+        [
+          "IncomingCritDamageMult",
+          170
+        ],
+        [
+          "SpellCastBonus",
+          171
+        ],
+        [
+          "AoEMult",
+          172
+        ],
+        [
+          "FrenzyDurationMult",
+          173
+        ],
+        [
+          "ProneDurationMult",
+          174
+        ],
+        [
+          "WildstrikeDamageMult",
+          175
+        ],
+        [
+          "ReviveAndAddStamina",
+          176
+        ],
+        [
+          "DamageToStaminaRegen",
+          177
+        ],
+        [
+          "LaunchAttack",
+          178
+        ],
+        [
+          "HidesHealthStamina",
+          179
+        ],
+        [
+          "AllDefense",
+          180
+        ],
+        [
+          "MaxStaminaMult",
+          181
+        ],
+        [
+          "CallbackOnDamaged",
+          182
+        ],
+        [
+          "ApplyFinishingBlowDamage",
+          183
+        ],
+        [
+          "NoEffect",
+          184
+        ],
+        [
+          "Accuracy",
+          185
+        ],
+        [
+          "TransferDamageToStamina",
+          186
+        ],
+        [
+          "CallbackAfterAttack",
+          187
+        ],
+        [
+          "IncomingDamageMult",
+          188
+        ],
+        [
+          "GivePlayerMoney",
+          189
+        ],
+        [
+          "ArmorSpeedFactorAdj",
+          190
+        ],
+        [
+          "DistantEnemyWeaponAccuracyBonus",
+          191
+        ],
+        [
+          "BonusRangedWeaponCloseEnemyDamageMult",
+          192
+        ],
+        [
+          "DualWieldAttackSpeedPercent",
+          193
+        ],
+        [
+          "BonusShieldDeflection",
+          194
+        ],
+        [
+          "ShieldDeflectionExtendToReflex",
+          195
+        ],
+        [
+          "ApplyWounds",
+          196
+        ],
+        [
+          "BonusDamageMultWithImplements",
+          197
+        ],
+        [
+          "DamageAttackerOnImplementLaunch",
+          198
+        ],
+        [
+          "RangedMovingRecoveryReductionPct",
+          199
+        ],
+        [
+          "BonusGrazeToHitRatioMeleeOneHand",
+          200
+        ],
+        [
+          "TwoHandedDeflectionBonus",
+          201
+        ],
+        [
+          "BonusDamageByRacePercent",
+          202
+        ],
+        [
+          "InterruptBonusPercent",
+          203
+        ],
+        [
+          "BonusPotionEffectOrDurationPercent",
+          204
+        ],
+        [
+          "ExtraSimultaneousHitDefenseBonus",
+          205
+        ],
+        [
+          "BonusWeaponSets",
+          206
+        ],
+        [
+          "BonusQuickSlots",
+          207
+        ],
+        [
+          "MeleeAttackSpeedPercent",
+          208
+        ],
+        [
+          "RangedAttackSpeedPercent",
+          209
+        ],
+        [
+          "TrapAccuracy",
+          210
+        ],
+        [
+          "BonusDamageByTypePercent",
+          211
+        ],
+        [
+          "MeleeDTBypass",
+          212
+        ],
+        [
+          "RangedDTBYpass",
+          213
+        ],
+        [
+          "GrimoireCooldownBonus",
+          214
+        ],
+        [
+          "WeaponSwitchCooldownBonus",
+          215
+        ],
+        [
+          "ShortenAfflictionDuration",
+          216
+        ],
+        [
+          "MaxFocus",
+          217
+        ],
+        [
+          "TrapBonusDamageOrDurationPercent",
+          218
+        ],
+        [
+          "BonusHitToCritPercentEnemyBelow10Percent",
+          219
+        ],
+        [
+          "AllDefensesExceptDeflection",
+          220
+        ],
+        [
+          "ApplyPulsedAOE",
+          221
+        ],
+        [
+          "WeapMinDamageMult",
+          222
+        ],
+        [
+          "BreakAllEngagement",
+          223
+        ],
+        [
+          "VeilDeflection",
+          224
+        ],
+        [
+          "BonusTwoHandedMeleeWeaponDamageMult",
+          225
+        ],
+        [
+          "BonusMeleeDamageMult",
+          226
+        ],
+        [
+          "BonusCritHitMultiplierEnemyBelow10Percent",
+          227
+        ],
+        [
+          "UnarmedAccuracy",
+          228
+        ],
+        [
+          "BonusDTFromWounds",
+          229
+        ],
+        [
+          "TransferBeneficialTime",
+          230
+        ],
+        [
+          "AccuracyWeaponByType",
+          231
+        ],
+        [
+          "ExtraProjectilesByWeaponType",
+          232
+        ],
+        [
+          "SummonConsumable",
+          233
+        ],
+        [
+          "TransferDamageToCaster",
+          234
+        ],
+        [
+          "TransferAttackSpeed",
+          235
+        ],
+        [
+          "DamageToSummon",
+          236
+        ],
+        [
+          "Destroy",
+          237
+        ],
+        [
+          "LaunchAttackWithRollingBonus",
+          238
+        ],
+        [
+          "ProhibitEnemyEngagementByLevel",
+          239
+        ],
+        [
+          "DamageShield",
+          240
+        ],
+        [
+          "HealthPercent",
+          241
+        ],
+        [
+          "PostDtDamagePlusDot",
+          242
+        ],
+        [
+          "RangedReflection",
+          243
+        ],
+        [
+          "SingleWeaponSpeedFactorAdj",
+          244
+        ],
+        [
+          "KeywordImmunity",
+          245
+        ],
+        [
+          "CantUseFoodDrinkDrugs",
+          246
+        ],
+        [
+          "AddDamageTypeImmunity",
+          247
+        ],
+        [
+          "NegateNextRecovery",
+          248
+        ],
+        [
+          "GenericMarker",
+          249
+        ],
+        [
+          "DamageByKeywordCount",
+          250
+        ],
+        [
+          "RemoveAllEffectsByKeyword",
+          251
+        ],
+        [
+          "SummonSecondaryWeapon",
+          252
+        ],
+        [
+          "GrantFocusToExtraObject",
+          253
+        ],
+        [
+          "VerticalLaunch",
+          254
+        ],
+        [
+          "EnemyGrazeToMissPercent",
+          255
+        ],
+        [
+          "BonusHealingGivenMult",
+          256
+        ],
+        [
+          "StaminaByAthletics",
+          257
+        ],
+        [
+          "AttackOnHitWithMelee",
+          258
+        ],
+        [
+          "AccuracyBonusForAttackersWithAffliction",
+          259
+        ],
+        [
+          "RemoveAffliction",
+          260
+        ],
+        [
+          "BonusArmorDtMult",
+          261
+        ],
+        [
+          "GrantAbility",
+          262
+        ],
+        [
+          "SetBaseAttribute",
+          263
+        ],
+        [
+          "SetBaseDefense",
+          264
+        ],
+        [
+          "MindwebEffect",
+          265
+        ],
+        [
+          "PhraseRecitationLengthMult",
+          266
+        ],
+        [
+          "DamageAlwaysMinimumAgainstCCD",
+          267
+        ],
+        [
+          "DrugDurationMult",
+          268
+        ],
+        [
+          "TransferStaminaReversed",
+          269
+        ],
+        [
+          "TransferAttribute",
+          270
+        ],
+        [
+          "RestoreSpiritshiftUses",
+          271
+        ],
+        [
+          "ApplyAffliction",
+          272
+        ],
+        [
+          "AccuracyByClass",
+          273
+        ],
+        [
+          "DamageMultByClass",
+          274
+        ],
+        [
+          "AfflictionShield",
+          275
+        ],
+        [
+          "ConsumableDurationMult",
+          276
+        ],
+        [
+          "DisableAbilityUse",
+          277
+        ],
+        [
+          "ShortenAfflictionDurationOngoing",
+          278
+        ],
+        [
+          "MeleeWeaponAccuracy",
+          279
+        ],
+        [
+          "EnemyReflexHitToGrazePercent",
+          280
+        ],
+        [
+          "BonusHitToCritPercentAll",
+          281
+        ],
+        [
+          "BonusHitToCritRatioMeleeOneHand",
+          282
+        ],
+        [
+          "RawStamina",
+          283
+        ],
+        [
+          "Push",
+          10000
+        ],
+        [
+          "Initiative",
+          10001
+        ]
+      ]
+    },
+    "StatusEffect+NonstackingType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.StatusEffect$NonstackingType",
+      "values": [
+        "ActiveBonus",
+        "ItemBonus",
+        "ActivePenalty",
+        "ItemPenalty"
+      ]
+    },
+    "StatusEffectParams+IntervalRateType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.StatusEffectParams$IntervalRateType",
+      "values": [
+        "None",
+        "Damage",
+        "Hazard",
+        "Footstep",
+        "Potion"
+      ]
+    },
+    "StatusEffectTrigger+TriggerType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.StatusEffectTrigger$TriggerType",
+      "values": [
+        "None",
+        "OnMiss",
+        "OnStaminaPercentBelow",
+        "Timer",
+        "OnTargetOfWillAttack",
+        "OnMove",
+        "OnDamage",
+        "OnKill",
+        "WhileStaminaPercentBelow",
+        "WhileStaminaPercentAbove",
+        "OnWeaponChange",
+        "OnWeaponChangeToNonSummoned",
+        "OnHitOrCriticallyHit",
+        "OnUnconscious",
+        "WhileGriefed"
+      ]
+    },
+    "StrongholdAdventure+RewardType": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.StrongholdAdventure$RewardType",
+      "values": [
+        "XP",
+        "Copper",
+        "MinorItem",
+        "AverageItem",
+        "MajorItem",
+        "GrandItem",
+        "MinorRepBonus",
+        "AverageRepBonus",
+        "MajorRepBonus",
+        "GrandRepBonus",
+        "SpecificItem"
+      ]
+    },
+    "StrongholdAdventure+Type": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.StrongholdAdventure$Type",
+      "values": [
+        "None",
+        "Minor",
+        "Average",
+        "Major",
+        "Grand",
+        "Legendary",
+        "Count"
+      ]
+    },
+    "StrongholdEvent+Type": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.StrongholdEvent$Type",
+      "values": [
+        "CollectTaxes",
+        "SpawnAdventure",
+        "BuildUpgrade",
+        "SpawnIngredients",
+        "PayHirelings",
+        "RandomEvent",
+        "Kidnapped",
+        "Escorting",
+        "SupplicantEffectsWearOff",
+        "Attack",
+        "VisitorKilled",
+        "Count"
+      ]
+    },
+    "StrongholdUpgrade+Type": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.StrongholdUpgrade$Type",
+      "values": [
+        "Barbican",
+        "WestCurtainWall",
+        "SouthCurtainWall",
+        "Bailey",
+        "MainKeep",
+        "Barracks",
+        "Dungeons",
+        "BeastVault",
+        "Towers",
+        "Library",
+        "CraftHall",
+        "ArtificersHall",
+        "Forum",
+        "MerchantStalls",
+        "CurioShop",
+        "TrainingGrounds",
+        "Chapel",
+        "HedgeMaze",
+        "BotanicalGarden",
+        "RoadRepairs",
+        "WardensLodge",
+        "WoodlandTrails",
+        "Bedding",
+        "AdditionalStorage",
+        "Hearth",
+        "Lab",
+        "CourtyardPool",
+        "EasternBarbican",
+        "Count",
+        "None"
+      ]
+    },
+    "TacticalMode": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.TacticalMode",
+      "values": [
+        "Disabled",
+        "RoundBased"
+      ]
+    },
+    "UIInventoryFilter+ItemFilterType": {
+      "explicit": true,
+      "typeKey": "uk.me.mantas.eternity.game.UIInventoryFilter$ItemFilterType",
+      "values": [
+        [
+          "NONE",
+          0
+        ],
+        [
+          "WEAPONS",
+          1
+        ],
+        [
+          "ARMOR",
+          2
+        ],
+        [
+          "DEPRECATED_AMMO",
+          4
+        ],
+        [
+          "CLOTHING",
+          8
+        ],
+        [
+          "CONSUMABLES",
+          16
+        ],
+        [
+          "INGREDIENTS",
+          32
+        ],
+        [
+          "QUEST",
+          64
+        ],
+        [
+          "MISC",
+          128
+        ]
+      ]
+    },
+    "UnityEngine.HideFlags": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.UnityEngine$HideFlags",
+      "values": [
+        "None",
+        "HideInHierarchy",
+        "HideInInspector",
+        "Pad1",
+        "DontSave",
+        "Pad2",
+        "Pad3",
+        "Pad4",
+        "NotEditable",
+        "Pad5",
+        "Pad6",
+        "Pad7",
+        "Pad8",
+        "HideAndDontSave"
+      ]
+    },
+    "Usable+UseAnimation": {
+      "explicit": false,
+      "typeKey": "uk.me.mantas.eternity.game.Usable$UseAnimation",
+      "values": [
+        "None",
+        "High",
+        "Low"
+      ]
+    }
+  },
+  "structs": {
+    "AIController": {},
+    "AbilityMod": {
+      "EquipmentOrigin": "Equippable",
+      "ReplaceObjects": "AbilityMod+ReplaceObjectParams[]",
+      "SourceType": "GenericAbility+AbilityType",
+      "StatusEffects": "StatusEffectParams[]",
+      "Type": "AbilityMod+AbilityModType",
+      "Value": "System.Single"
+    },
+    "AbilityMod+ReplaceObjectParams": {
+      "Existing": "UnityEngine.GameObject",
+      "ReplaceWith": "UnityEngine.GameObject"
+    },
+    "AchievementTracker": {},
+    "ActivationTimers": {},
+    "ActivationTimers+Timer": {
+      "Dead": "System.Boolean",
+      "Delay": "System.Single",
+      "State": "System.Boolean",
+      "Target": "UnityEngine.GameObject",
+      "TargetGuid": "System.Guid"
+    },
+    "Affliction": {
+      "Description": "DatabaseString",
+      "DisengageAll": "System.Boolean",
+      "DisplayName": "DatabaseString",
+      "Exclusive": "System.Boolean",
+      "Icon": "UnityEngine.Texture2D",
+      "Material": "UnityEngine.MaterialReplacement",
+      "Overrides": "Affliction[]",
+      "StatusEffects": "StatusEffectParams[]",
+      "ThinUI": "System.Boolean",
+      "tag": "System.String"
+    },
+    "AppearancePiece": {
+      "armorType": "AppearancePiece+ArmorType",
+      "bodyPiece": "AppearancePiece+BodyPiece",
+      "hideBoots": "System.Boolean",
+      "hideFacialHair": "System.Boolean",
+      "hideGloves": "System.Boolean",
+      "hideHair": "System.Boolean",
+      "hideHead": "System.Boolean",
+      "materialVariation": "System.Int32",
+      "modelVariation": "System.Int32",
+      "partialFacialHair": "System.Boolean",
+      "partialHair": "System.Boolean",
+      "specialOverride": "System.String"
+    },
+    "AttackBase": {},
+    "BaseInventory": {},
+    "CharacterDatabaseString": {
+      "CharacterGuid": "System.String",
+      "CharacterGuidSerialized": "System.String",
+      "PackageSerialized": "System.UInt32",
+      "StringIDSerialized": "System.Int32",
+      "StringTableID": "System.Int32",
+      "StringTableSerialized": "DatabaseString+StringTableType"
+    },
+    "CharacterStats": {},
+    "CompanionNames": {},
+    "ComponentPersistencePacket": {
+      "TypeString": "System.String",
+      "Variables": "System.Collections.Generic.Dictionary"
+    },
+    "Container": {
+      "AdditionalInteractionObjects": "UnityEngine.GameObject[]",
+      "AlliesAttackThief": "System.Boolean",
+      "Animation": "Usable+UseAnimation",
+      "AreaLootable": "System.Boolean",
+      "ArrivalDistance": "System.Single",
+      "ArrivalRadius": "System.Single",
+      "AttackThief": "System.Boolean",
+      "CanAreaLootContainer": "System.Boolean",
+      "CurrentState": "OCL+State",
+      "DeleteMeIfEmpty": "System.Boolean",
+      "HasInteracted": "System.Boolean",
+      "HasInteractionObject": "System.Boolean",
+      "InteractionObject": "UnityEngine.GameObject",
+      "IsEmpty": "System.Boolean",
+      "IsOwned": "System.Boolean",
+      "IsRevealed": "System.Boolean",
+      "IsUsable": "System.Boolean",
+      "IsVisible": "System.Boolean",
+      "Key": "Item",
+      "LabelName": "DatabaseString",
+      "LockDifficulty": "System.Int32",
+      "LockPickItem": "Item",
+      "ManualLabelName": "System.String",
+      "MustHaveKey": "System.Boolean",
+      "NotEmptyVFX": "UnityEngine.GameObject",
+      "PlayerHasBeenCaughtStealingFrom": "System.Boolean",
+      "RemoveUsedKey": "System.Boolean",
+      "StartingState": "OCL+State",
+      "StealingFactionAdjustment": "Reputation+ChangeStrength",
+      "StealingFactionID": "FactionName",
+      "UsableRadius": "System.Single",
+      "UseRadius": "System.Single",
+      "User": "UnityEngine.GameObject",
+      "fireItemTakenEventOnlyOnce": "System.Boolean"
+    },
+    "CurrencyValue": {
+      "v": "System.Single"
+    },
+    "DamagePacket": {},
+    "DatabaseString": {
+      "PackageSerialized": "System.UInt32",
+      "StringIDSerialized": "System.Int32",
+      "StringTableID": "System.Int32",
+      "StringTableSerialized": "DatabaseString+StringTableType"
+    },
+    "DifficultyScaling": {},
+    "Disposition": {
+      "m_dispositions": "System.Int32[]",
+      "m_pointsPerRank": "System.Collections.Generic.List"
+    },
+    "Equippable": {},
+    "EternityDateTime": {
+      "TotalSeconds": "System.Int32"
+    },
+    "EternityTimeInterval": {
+      "SerializedSeconds": "System.Int32"
+    },
+    "ExperienceSerializerPacket": {
+      "ExperienceGiven": "System.Int32",
+      "Name": "System.String",
+      "StrongholdTurnsGiven": "System.Single"
+    },
+    "Faction": {},
+    "FactionDatabaseString": {
+      "PackageSerialized": "System.UInt32",
+      "StringIDSerialized": "System.Int32",
+      "StringTableID": "System.Int32",
+      "StringTableSerialized": "DatabaseString+StringTableType"
+    },
+    "GameState": {
+      "ActiveScalers": "DifficultyScaling+Scaler",
+      "AutosaveCycleNumber": "System.Int32",
+      "CheatsEnabled": "System.Boolean",
+      "CouldAccessStashOnLastMap": "System.Boolean",
+      "CurrentMap": "MapData",
+      "CurrentMapIsStronghold": "System.Boolean",
+      "CurrentNextMap": "MapData",
+      "Difficulty": "GameDifficulty",
+      "ExpertMode": "System.Boolean",
+      "HasEnteredPX1": "System.Boolean",
+      "HasEnteredPX2": "System.Boolean",
+      "HasNotifiedPX2Installation": "System.Boolean",
+      "IgnoreInGrimoire": "System.Boolean",
+      "IgnoreSpellLimits": "System.Boolean",
+      "IsDifficultyPotd": "System.Boolean",
+      "IsDifficultyStoryTime": "System.Boolean",
+      "RetroactiveSpellMasteryChecked": "System.Boolean",
+      "TrialOfIron": "System.Boolean",
+      "TrialOfIronReadme": "UnityEngine.TextAsset",
+      "UiWorldMapTutorialFinished": "System.Boolean"
+    },
+    "GenericAbility": {},
+    "GenericSpell": {
+      "CostToLearn": "System.Int32",
+      "IsFree": "System.Boolean",
+      "NeedsGrimoire": "System.Boolean",
+      "ProhibitFromGrimoire": "System.Boolean",
+      "SpellClass": "CharacterStats+Class",
+      "SpellLevel": "System.Int32",
+      "StatusEffectGrantingSpell": "StatusEffect"
+    },
+    "GenericTalent": {
+      "Abilities": "GenericAbility[]",
+      "AbilityMods": "AbilityMod[]",
+      "Category": "GenericTalent+TalentCategory",
+      "Description": "DatabaseString",
+      "DisplayName": "DatabaseString",
+      "Icon": "UnityEngine.Texture2D",
+      "SkillBonuses": "GenericTalent+SkillBonus[]",
+      "Type": "GenericTalent+TalentType"
+    },
+    "GenericTalent+SkillBonus": {
+      "Bonus": "System.Int32",
+      "Skill": "CharacterStats+SkillType"
+    },
+    "Grimoire": {
+      "PrimaryOwnerName": "System.String",
+      "SerializedSpellNames": "System.Collections.Generic.List",
+      "SerializedSpells": "Grimoire+SpellChapter[]",
+      "Spells": "Grimoire+SpellChapter[]"
+    },
+    "Grimoire+SpellChapter": {
+      "SerializedData": "System.Collections.Generic.List",
+      "SpellData": "GenericSpell[]"
+    },
+    "InteractablesDatabaseString": {
+      "IsStringTableMutable": "System.Boolean",
+      "PackageSerialized": "System.UInt32",
+      "StringIDSerialized": "System.Int32",
+      "StringTableID": "System.Int32",
+      "StringTableSerialized": "DatabaseString+StringTableType"
+    },
+    "InventoryItem": {
+      "AreaLootSource": "System.Boolean",
+      "BaseItem": "System.String",
+      "Original": "System.Boolean",
+      "StackSize": "System.Int32",
+      "stackSize": "System.Int32",
+      "uiSlot": "System.Int32"
+    },
+    "Item": {
+      "DescriptionText": "DatabaseString",
+      "DisplayName": "DatabaseString",
+      "DroppedItemContainer": "Container",
+      "FilterType": "UIInventoryFilter+ItemFilterType",
+      "FullValueSell": "System.Boolean",
+      "IconLargeTexture": "UnityEngine.Texture2D",
+      "IconTexture": "UnityEngine.Texture2D",
+      "InventoryEquipSound": "Item+UIEquipSoundType",
+      "InventorySoundType": "Item+UIDragDropSoundType",
+      "IsIngredient": "System.Boolean",
+      "IsPrefab": "System.Boolean",
+      "IsQuestItem": "System.Boolean",
+      "IsRedirectingIngredient": "System.Boolean",
+      "Location": "Item+ItemLocation",
+      "MaxStackSize": "System.Int32",
+      "Name": "System.String",
+      "NeverDropAsLoot": "System.Boolean",
+      "Prefab": "Item",
+      "Renders": "System.Boolean",
+      "StoredInventory": "BaseInventory",
+      "Unique": "System.Boolean",
+      "Value": "CurrencyValue"
+    },
+    "Item+StoreItem": {},
+    "Item+UIEquippedItem": {
+      "item": "Item"
+    },
+    "ItemMod": {},
+    "KeyControl": {
+      "AltKey": "System.Boolean",
+      "CtrlKey": "System.Boolean",
+      "KeyCode": "KeyCode",
+      "ShiftKey": "System.Boolean"
+    },
+    "LevelScaling": {
+      "BaseLevel": "System.Int32",
+      "Empty": "System.Boolean",
+      "LevelIncrement": "System.Int32",
+      "MaxLevel": "System.Int32"
+    },
+    "MapData": {},
+    "NPCAppearance": {},
+    "NotesPage": {
+      "DisplayTitle": "System.String",
+      "LocalizedTitle": "DatabaseString",
+      "Notes": "System.Collections.Generic.List",
+      "SerializedNotes": "System.Collections.Generic.List",
+      "SerializedTitle": "System.String",
+      "UserTitle": "System.String"
+    },
+    "NotesPage+NoteEntry": {
+      "SerializedText": "System.String",
+      "Text": "System.String",
+      "Timestamp": "EternityDateTime"
+    },
+    "OCL": {
+      "AdditionalInteractionObjects": "UnityEngine.GameObject[]",
+      "Animation": "Usable+UseAnimation",
+      "ArrivalDistance": "System.Single",
+      "ArrivalRadius": "System.Single",
+      "CurrentState": "OCL+State",
+      "HasInteractionObject": "System.Boolean",
+      "InteractionObject": "UnityEngine.GameObject",
+      "IsRevealed": "System.Boolean",
+      "IsUsable": "System.Boolean",
+      "IsVisible": "System.Boolean",
+      "Key": "Item",
+      "LockDifficulty": "System.Int32",
+      "LockPickItem": "Item",
+      "MustHaveKey": "System.Boolean",
+      "RemoveUsedKey": "System.Boolean",
+      "StartingState": "OCL+State",
+      "UsableRadius": "System.Single",
+      "UseRadius": "System.Single"
+    },
+    "ObjectPersistencePacket": {
+      "ComponentPackets": "ComponentPersistencePacket[]",
+      "GUID": "System.Guid",
+      "Global": "System.Boolean",
+      "LevelName": "System.String",
+      "LoadManually": "System.Boolean",
+      "Location": "UnityEngine.Vector3",
+      "Mobile": "System.Boolean",
+      "ObjectID": "System.String",
+      "ObjectName": "System.String",
+      "Packed": "System.Boolean",
+      "Parent": "System.String",
+      "PrefabResource": "System.String",
+      "Rotation": "UnityEngine.Vector3"
+    },
+    "PartyMemberAI": {},
+    "PartyMemberAI+DetectionObject": {
+      "Object": "System.Guid",
+      "Time": "System.Single",
+      "m_obj": "System.Guid",
+      "m_time": "System.Single"
+    },
+    "Phrase": {
+      "Affliction": "Affliction[]",
+      "BaseLinger": "System.Single",
+      "BaseRecitation": "System.Single",
+      "ChanterVisualEffectAttach": "AttackBase+EffectAttachType",
+      "DefendedBy": "CharacterStats+DefenseType",
+      "Description": "DatabaseString",
+      "DisplayName": "DatabaseString",
+      "Duration": "System.Single",
+      "Icon": "UnityEngine.Texture2D",
+      "Level": "System.Int32",
+      "Linger": "System.Single",
+      "OnChanterVisualEffect": "UnityEngine.GameObject",
+      "PhraseOwner": "CharacterStats",
+      "Recitation": "System.Single",
+      "StatusEffects": "StatusEffectParams[]",
+      "Tag": "System.String",
+      "VocalizationNumber": "System.Int32",
+      "m_phraseData": "Phrase+PhraseData[]"
+    },
+    "Phrase+EffectData": {
+      "m_durationMult": "System.Single",
+      "m_effectID": "System.UInt32",
+      "m_target": "UnityEngine.GameObject"
+    },
+    "Phrase+HitData": {
+      "m_hitResult": "HitType",
+      "m_target": "UnityEngine.GameObject"
+    },
+    "Phrase+PhraseData": {
+      "AffectsStat": "StatusEffect+ModifiedStat",
+      "AfflictionPrefab": "Affliction",
+      "Apply": "StatusEffect+ApplyType",
+      "DmgType": "DamagePacket+DamageType",
+      "ExtraValue": "System.Single",
+      "Icon": "UnityEngine.Texture2D",
+      "IntervalRate": "StatusEffectParams+IntervalRateType",
+      "IsHostile": "System.Boolean",
+      "OnAppliedVisualEffect": "UnityEngine.GameObject",
+      "OnStartVisualEffect": "UnityEngine.GameObject",
+      "OnStopVisualEffect": "UnityEngine.GameObject",
+      "TrapPrefab": "Trap",
+      "Value": "System.Single",
+      "VisualEffectAttach": "AttackBase+EffectAttachType"
+    },
+    "PrerequisiteData": {
+      "AfflictionPrefab": "Affliction",
+      "ClassValue": "CharacterStats+Class",
+      "HideIfFailed": "System.Boolean",
+      "IsConsumed": "System.Boolean",
+      "IsNot": "System.Boolean",
+      "RaceValue": "CharacterStats+Race",
+      "SkillValue": "CharacterStats+SkillType",
+      "Tag": "System.String",
+      "Type": "PrerequisiteType",
+      "Value": "System.Single"
+    },
+    "QuestManager": {},
+    "QuestManager+QuestTimestamps": {
+      "addendumTimestamps": "EternityDateTime[]",
+      "objectiveTimestamps": "EternityDateTime[]",
+      "startTime": "EternityDateTime"
+    },
+    "Religion": {},
+    "Reputation": {
+      "EditorName": "System.String",
+      "FactionID": "FactionName",
+      "Name": "FactionDatabaseString",
+      "Negative": "System.Int32",
+      "Positive": "System.Int32",
+      "Scale": "System.Int32",
+      "SerializedName": "FactionDatabaseString",
+      "TitleStrings": "TitleStringSet"
+    },
+    "StatusEffect": {
+      "AbilitiesGrantedToTarget": "System.Collections.Generic.List",
+      "AbilityOriginSerialized": "System.Guid",
+      "AbilityType": "GenericAbility+AbilityType",
+      "AfflictionKeyword": "System.String",
+      "AfflictionOrigin": "System.String",
+      "AfflictionOriginSerialized": "System.Guid",
+      "Applied": "System.Boolean",
+      "AppliedFXNames": "System.String[]",
+      "AppliedTriggered": "System.Boolean",
+      "BundleId": "System.Int32",
+      "BundleName": "System.String",
+      "CachedTeam": "Team",
+      "CurrentAppliedValue": "System.Single",
+      "CurrentAppliedValueForUi": "System.Single",
+      "DeleteOnClear": "System.Boolean",
+      "Duration": "System.Single",
+      "DurationAfterBreak": "System.Single",
+      "EffectID": "System.UInt32",
+      "EquipmentOrigin": "System.String",
+      "EquipmentOriginSerialized": "System.Guid",
+      "Exclusive": "System.Boolean",
+      "Expired": "System.Boolean",
+      "ExtraObjectSerialized": "System.Guid",
+      "ForcedAuraTargets": "System.Collections.Generic.List",
+      "FriendlyRadius": "System.Single",
+      "HasBeenApplied": "System.Boolean",
+      "HasTriggerActivation": "System.Boolean",
+      "HitStrength": "System.String",
+      "IgnoresValue": "System.Boolean",
+      "IncreasePerTick": "System.Single",
+      "Interval": "System.Single",
+      "IsAura": "System.Boolean",
+      "IsDOT": "System.Boolean",
+      "IsDamageDealing": "System.Boolean",
+      "IsDiseaseEffect": "System.Boolean",
+      "IsFromAura": "System.Boolean",
+      "IsNegativeMovementEffect": "System.Boolean",
+      "IsOverTime": "System.Boolean",
+      "IsPoisonEffect": "System.Boolean",
+      "IsRecoveryTimePausingEffect": "System.Boolean",
+      "IsScaledMultiplier": "System.Boolean",
+      "IsSuppressed": "System.Boolean",
+      "IsSuspended": "System.Boolean",
+      "IsTriggerActivated": "System.Boolean",
+      "LastsUntilCombatEnds": "System.Boolean",
+      "LastsUntilRest": "System.Boolean",
+      "NonstackingEffectType": "StatusEffect+NonstackingType",
+      "Origin": "UnityEngine.MonoBehaviour",
+      "OwnerSerialized": "System.Guid",
+      "ParamPrereqSerialized": "System.Collections.Generic.List",
+      "Params": "StatusEffectParams",
+      "PhraseOrigin": "Phrase",
+      "PhraseOriginSerialized": "System.Guid",
+      "RemovingEffect": "System.Boolean",
+      "Scale": "System.Single",
+      "Slot": "Equippable+EquipmentSlot",
+      "Source": "UnityEngine.GameObject",
+      "SourceSerialized": "System.Guid",
+      "Spells": "System.Collections.Generic.List",
+      "Stackable": "System.Boolean",
+      "Target": "UnityEngine.GameObject",
+      "TargetSerialized": "System.Guid",
+      "TemporaryDurationAdjustment": "System.Single",
+      "TicksAfterBreak": "System.Boolean",
+      "TimeActive": "System.Single",
+      "TimeApplied": "System.Single",
+      "TimeLeft": "System.Single",
+      "Traps": "System.Collections.Generic.List",
+      "TriggerDurationAdjustment": "System.Single",
+      "TriggerMaxTriggerCount": "System.Int32",
+      "TriggerRadiusAdjustment": "System.Single",
+      "TriggerRemoveEffectAtMax": "System.Boolean",
+      "TriggerResetTriggerOnEffectEnd": "System.Boolean",
+      "TriggerResetTriggerOnEffectPulse": "System.Boolean",
+      "TriggerType": "StatusEffectTrigger+TriggerType",
+      "TriggerValue": "System.Single",
+      "TriggerValueAdjustment": "System.Single",
+      "UiAuraEffectsApplied": "System.Collections.Generic.Dictionary",
+      "UnadjustedDurationAdd": "System.Single",
+      "m_applied": "System.Boolean",
+      "m_damageToAbsorb": "System.Single",
+      "m_damageToReapply": "System.Single",
+      "m_deleteOnClear": "System.Boolean",
+      "m_duration": "System.Single",
+      "m_durationOverride": "System.Single",
+      "m_durationScale": "System.Single",
+      "m_effect_is_on_main_target": "System.Boolean",
+      "m_forceStackable": "System.Boolean",
+      "m_generalCounter": "System.UInt32",
+      "m_id": "System.UInt32",
+      "m_intervalCount": "System.UInt32",
+      "m_intervalTimer": "System.Single",
+      "m_is_checking_melee_path": "System.Boolean",
+      "m_needsDurationCalculated": "System.Boolean",
+      "m_numRestCycles": "System.Int32",
+      "m_religiousScale": "System.Single",
+      "m_scale": "System.Single",
+      "m_slot": "Equippable+EquipmentSlot",
+      "m_stackingKey": "System.Int32",
+      "m_suppressed": "System.Boolean",
+      "m_suspensionCount": "System.UInt32",
+      "m_timeActive": "System.Single",
+      "m_timeApplied": "System.Single",
+      "m_triggerCount": "System.Int32"
+    },
+    "StatusEffectLevelScaling": {
+      "BaseLevel": "System.Int32",
+      "DurationAdjustment": "System.Single",
+      "Empty": "System.Boolean",
+      "ExtraValueAdjustment": "System.Single",
+      "LevelIncrement": "System.Int32",
+      "MaxLevel": "System.Int32",
+      "ValueAdjustment": "System.Single"
+    },
+    "StatusEffectParams": {
+      "AffectsStat": "StatusEffect+ModifiedStat",
+      "AfflictionPrefabSerialized": "System.String",
+      "ApplicationPrerequisites": "PrerequisiteData[]",
+      "Apply": "StatusEffect+ApplyType",
+      "AttackPrefab": "AttackBase",
+      "AttackPrefabSerialized": "System.Guid",
+      "AttackPrefabSerialized2": "System.String",
+      "AttributeType": "CharacterStats+AttributeScoreType",
+      "ChecksReligion": "System.Boolean",
+      "ClassType": "CharacterStats+Class",
+      "DefenseType": "CharacterStats+DefenseType",
+      "Description": "System.String",
+      "DestroyVFXDelay": "System.Single",
+      "DmgType": "DamagePacket+DamageType",
+      "DoNotScalePlayer": "System.Boolean",
+      "DontHideFromLog": "System.Boolean",
+      "Duration": "System.Single",
+      "EquippablePrefab": "Equippable",
+      "EquippablePrefabSerialized": "System.Guid",
+      "EquippableSerialized2": "System.String",
+      "ExtraValue": "System.Single",
+      "HideFromPortrait": "System.Boolean",
+      "HideFromUi": "System.Boolean",
+      "IgnoreAbilityDeactivation": "System.Boolean",
+      "IntervalRate": "StatusEffectParams+IntervalRateType",
+      "IsCleanedUp": "System.Boolean",
+      "IsHostile": "System.Boolean",
+      "IsInstantApplication": "System.Boolean",
+      "IsOverTime": "System.Boolean",
+      "KeepOnDeath": "System.Boolean",
+      "Keyword": "System.String",
+      "LastsUntilCombatEnds": "System.Boolean",
+      "LastsUntilRest": "System.Boolean",
+      "LevelScaling": "StatusEffectLevelScaling",
+      "LevelScalingBaseLevel": "System.Int32",
+      "LevelScalingDurationAdjustment": "System.Single",
+      "LevelScalingExtraValueAdjustment": "System.Single",
+      "LevelScalingLevelIncrement": "System.Int32",
+      "LevelScalingMaxLevel": "System.Int32",
+      "LevelScalingValueAdjustment": "System.Single",
+      "MaxRestCycles": "System.Int32",
+      "MergedValue": "System.Single",
+      "OnAppliedVisualEffect": "UnityEngine.GameObject",
+      "OnAuraVisualEffect": "UnityEngine.GameObject",
+      "OnDamageCallbackAbilitySerialized": "System.Guid",
+      "OnDamagedCallbackAbility": "GenericAbility",
+      "OnStartVisualEffect": "UnityEngine.GameObject",
+      "OnStopVisualEffect": "UnityEngine.GameObject",
+      "OnTriggerVisualEffect": "UnityEngine.GameObject",
+      "OneHitUse": "System.Boolean",
+      "Persistent": "System.Boolean",
+      "RaceType": "CharacterStats+Race",
+      "Root": "System.Object",
+      "TacticalMultiplier": "System.Single",
+      "Tag": "System.String",
+      "TemporaryDurationAdjustment": "System.Single",
+      "TrapPrefab": "Trap",
+      "TrapPrefabSerialized": "System.Guid",
+      "TrapSerialized2": "System.String",
+      "TriggerAdjustment": "StatusEffectTrigger",
+      "UnadjustedDurationAdd": "System.Single",
+      "Value": "System.Single",
+      "VisualEffectAttach": "AttackBase+EffectAttachType",
+      "m_deserializeInitialized": "System.Boolean"
+    },
+    "StatusEffectTrigger": {},
+    "Stealth": {},
+    "Stealth+DetectionObject": {
+      "Object": "System.Guid",
+      "Time": "System.Single",
+      "m_obj": "System.Guid",
+      "m_time": "System.Single"
+    },
+    "StrongholdAdventure": {
+      "AdventureType": "StrongholdAdventure+Type",
+      "DeferredXP": "System.Int32",
+      "Duration": "System.Int32",
+      "NumRewards": "System.Int32",
+      "PremadeAdventureIndex": "System.Int32",
+      "RewardList": "StrongholdAdventure+Reward[]",
+      "SerializedAdventureType": "StrongholdAdventure+Type",
+      "SerializedAdventurer": "System.Guid",
+      "SerializedDuration": "System.Int32",
+      "SerializedNumRewards": "System.Int32",
+      "SerializedOfferExpires": "System.Single",
+      "SerializedRewardList": "StrongholdAdventure+Reward[]"
+    },
+    "StrongholdAdventure+Reward": {
+      "MaxValue": "System.Int32",
+      "MinValue": "System.Int32",
+      "RewardType": "StrongholdAdventure+RewardType",
+      "SpecificItem": "System.String",
+      "SpecificItemName": "System.String",
+      "m_maxValue": "System.Int32",
+      "m_minValue": "System.Int32",
+      "m_type": "StrongholdAdventure+RewardType"
+    },
+    "StrongholdAdventureCompletion": {
+      "AdventurerGuid": "System.Guid",
+      "AdventurerName": "System.String",
+      "PremadeAdventureIndex": "System.Int32",
+      "RewardStrings": "System.Collections.Generic.List",
+      "Type": "StrongholdAdventure+Type"
+    },
+    "StrongholdDatabaseString": {
+      "PackageSerialized": "System.UInt32",
+      "StringIDSerialized": "System.Int32",
+      "StringTableID": "System.Int32",
+      "StringTableSerialized": "DatabaseString+StringTableType"
+    },
+    "StrongholdEvent": {
+      "EventAttackNameSerialized": "System.String",
+      "EventDataInt": "System.Int32",
+      "EventType": "StrongholdEvent+Type",
+      "EventUpgradeTypeSerialized": "StrongholdUpgrade+Type",
+      "EventVisitorNameSerialized": "StrongholdVisitorSerializeData",
+      "RandomValue1": "System.Int32",
+      "RandomValue2": "System.Int32",
+      "SerializedAbandonedCompanion": "System.Guid",
+      "SerializedCompanion": "System.Guid",
+      "Time": "System.Single"
+    },
+    "StrongholdGuestHireling": {
+      "CanHireGlobalVariableName": "System.String",
+      "CostPerDay": "System.Int32",
+      "HiredGlobalVariableName": "System.String",
+      "HirelingPrefab": "CharacterStats",
+      "IsLeaving": "System.Boolean",
+      "LeavesAfterFullPayCycle": "System.Boolean",
+      "MinimumPrestige": "System.Int32",
+      "Name": "System.String",
+      "Paid": "System.Boolean",
+      "PrestigeAdjustment": "System.Int32",
+      "SecurityAdjustment": "System.Int32",
+      "SerializedName": "System.String",
+      "SerializedNameId": "System.Int32"
+    },
+    "StrongholdHireling": {
+      "CanHireGlobalVariableName": "System.String",
+      "CostPerDay": "System.Int32",
+      "HiredGlobalVariableName": "System.String",
+      "HirelingPrefab": "CharacterStats",
+      "IsLeaving": "System.Boolean",
+      "LeavesAfterFullPayCycle": "System.Boolean",
+      "Name": "System.String",
+      "Paid": "System.Boolean",
+      "PrestigeAdjustment": "System.Int32",
+      "SecurityAdjustment": "System.Int32",
+      "SerializedName": "System.String",
+      "SerializedNameId": "System.Int32"
+    },
+    "StrongholdPrisonerData": {
+      "GlobalVariableName": "System.String",
+      "PrisonerDescription": "StrongholdDatabaseString",
+      "PrisonerName": "CharacterDatabaseString"
+    },
+    "StrongholdUpgrade": {},
+    "StrongholdVisitorArrival": {
+      "Tag": "System.String",
+      "TimeToArrive": "System.Single"
+    },
+    "StrongholdVisitorSerializeData": {
+      "AssociatedPrisoner": "CharacterDatabaseString",
+      "Tag": "System.String",
+      "TimeToLeave": "System.Single"
+    },
+    "System.Collections.Generic.List": {
+      "Capacity": "System.Int32"
+    },
+    "System.Collections.Generic.SortedList": {
+      "Capacity": "System.Int32"
+    },
+    "Team": {
+      "DefaultRelationship": "Faction+Relationship",
+      "FriendlyTeams": "System.Collections.Generic.List",
+      "GameFaction": "FactionName",
+      "HostileTeams": "System.Collections.Generic.List",
+      "InjuredReputationChange": "Reputation+ChangeStrength",
+      "MurderedReputationChange": "Reputation+ChangeStrength",
+      "NeutralTeams": "System.Collections.Generic.List",
+      "RestoredTeam": "System.Boolean",
+      "ScriptTag": "System.String",
+      "Tag": "System.String",
+      "hideFlags": "UnityEngine.HideFlags",
+      "m_scriptTag": "System.String",
+      "name": "System.String"
+    },
+    "TitleStringSet": {
+      "MAX_TITLES": "System.Int32",
+      "SerializedBadDescription": "FactionDatabaseString[]",
+      "SerializedBadTitles": "FactionDatabaseString[]",
+      "SerializedDefaultDescription": "FactionDatabaseString[]",
+      "SerializedDefaultTitles": "FactionDatabaseString[]",
+      "SerializedGoodDescription": "FactionDatabaseString[]",
+      "SerializedGoodTitles": "FactionDatabaseString[]",
+      "SerializedMixedDescription": "FactionDatabaseString[]",
+      "SerializedMixedTitles": "FactionDatabaseString[]"
+    },
+    "Trap": {
+      "AbilityOverride": "GenericAbility",
+      "AbilityOverrides": "GenericAbility",
+      "ActivatesForAnyone": "System.Boolean",
+      "AllowMultiple": "System.Boolean",
+      "ArrivalRadius": "System.Single",
+      "ButNotForCaster": "System.Boolean",
+      "CanDisarm": "System.Boolean",
+      "DestroyWhenDisarmed": "System.Boolean",
+      "DisarmItem": "Item",
+      "DisarmRadius": "System.Single",
+      "Disarmed": "System.Boolean",
+      "DisplayName": "InteractablesDatabaseString",
+      "FromItem": "System.Boolean",
+      "IsPlayerOwnedTrap": "System.Boolean",
+      "IsUsable": "System.Boolean",
+      "IsWallTrap": "System.Boolean",
+      "MaxHitCount": "System.Int32",
+      "OneRandomAbility": "System.Boolean",
+      "Owner": "UnityEngine.GameObject",
+      "SelfDestructiveTime": "System.Single",
+      "SourceOverride": "CharacterStats[]",
+      "SuppressTriggerBark": "System.Boolean",
+      "TargetOverride": "UnityEngine.GameObject[]",
+      "TrapCanPulse": "System.Boolean",
+      "TrapDifficulty": "System.Int32",
+      "TrapID": "System.Int32",
+      "TriggerDelay": "System.Single",
+      "TriggerRadius": "System.Single",
+      "UsableRadius": "System.Single",
+      "Visible": "System.Boolean"
+    },
+    "UIInventoryFilter": {
+      "ButtonSprite": "UISprite",
+      "FilterType": "UIInventoryFilter+ItemFilterType",
+      "Selected": "System.Boolean",
+      "SelectedSprite": "UISprite"
+    },
+    "UISprite": {},
+    "UnityEngine": {},
+    "UnityEngine.Color": {
+      "a": "System.Single",
+      "b": "System.Single",
+      "g": "System.Single",
+      "r": "System.Single"
+    },
+    "UnityEngine.GameObject": {},
+    "UnityEngine.MaterialReplacement": {},
+    "UnityEngine.MonoBehaviour": {},
+    "UnityEngine.TextAsset": {
+      "bytes": "System.Byte[]",
+      "text": "System.String"
+    },
+    "UnityEngine.Texture2D": {},
+    "UnityEngine.Vector2": {
+      "x": "System.Single",
+      "y": "System.Single"
+    },
+    "UnityEngine.Vector3": {
+      "x": "System.Single",
+      "y": "System.Single",
+      "z": "System.Single"
+    },
+    "Usable": {
+      "AdditionalInteractionObjects": "UnityEngine.GameObject[]",
+      "Animation": "Usable+UseAnimation",
+      "ArrivalRadius": "System.Single",
+      "HasInteractionObject": "System.Boolean",
+      "InteractionObject": "UnityEngine.GameObject",
+      "IsRevealed": "System.Boolean",
+      "IsUsable": "System.Boolean",
+      "IsVisible": "System.Boolean",
+      "UsableRadius": "System.Single"
+    }
+  }
+}

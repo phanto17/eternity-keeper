@@ -18,9 +18,9 @@
 
 package uk.me.mantas.eternity.save.model;
 
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
 import uk.me.mantas.eternity.serializer.CSharpCollection;
 import uk.me.mantas.eternity.serializer.TypePair;
+import uk.me.mantas.eternity.serializer.WireSchema;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
@@ -117,7 +117,7 @@ public final class ComponentBuilder {
 
 	public ComplexProperty build () {
 		final ComplexProperty component =
-			new ComplexProperty(null, new TypePair(ComponentPersistencePacket.class, null));
+			new ComplexProperty(null, TypePair.of(WireSchema.COMPONENT_PACKET, null));
 
 		component.properties.add(field("TypeString", String.class, typeString));
 
