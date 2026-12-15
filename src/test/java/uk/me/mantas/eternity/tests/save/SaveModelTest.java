@@ -57,6 +57,7 @@ import java.util.UUID;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -109,7 +110,7 @@ public class SaveModelTest extends TestHarness {
 
 		int objects = 0;
 		for (final Property packet : packets.getPackets()) {
-			if (packet.obj instanceof ObjectPersistencePacket) {
+			if (SaveObject.of(packet).isPresent()) {
 				assertSame(packet, save.objects().get(objects++).property());
 			}
 		}
@@ -221,8 +222,8 @@ public class SaveModelTest extends TestHarness {
 		assertEquals(player.location().z, after.location().z, 0);
 	}
 
-	// An edit changes the tree; the mirror objects the deserializer also built
-	// keep what was read. What the model reads is what the edit wrote.
+	// An edit changes the tree directly; deserialized complex packets carry no
+	// mirror object to drift out of step with the tree.
 	@Test
 	public void whatIsReadIsWhatWasWrittenNotWhatWasFirstRead () throws Exception {
 		final SaveModel save = model();
@@ -230,7 +231,7 @@ public class SaveModelTest extends TestHarness {
 
 		calisca.set("Parent", "Player_Newcomer");
 		assertEquals("Player_Newcomer", calisca.parent());
-		assertNotEquals("Player_Newcomer", ((ObjectPersistencePacket) calisca.property().obj).Parent);
+		assertNull(calisca.property().obj);
 	}
 
 	@Test
@@ -517,7 +518,7 @@ public class SaveModelTest extends TestHarness {
 		assertEquals(guid, minted.component("InstanceID").get().get("Guid").get());
 		assertNotEquals(guid, ring.component("InstanceID").get().get("Guid").get());
 		assertEquals(2, minted.components().size());
-		assertTrue(minted.property().obj instanceof ObjectPersistencePacket);
+		assertNull(minted.property().obj);
 
 		assertRefused(() -> save.mint(ring
 			, new SaveModel.Identity("Again", guid.toString(), guid, "", "", null)
@@ -584,6 +585,81 @@ public class SaveModelTest extends TestHarness {
 		} catch (final WriteRefusedException expected) {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("yes"));
 		}
+	}
+
+	@Test
+	public void propertyResolveFollowsReferenceTargetAndFindUsesIt () {
+		final ComplexProperty target = new ComplexProperty(
+			"Time", new TypePair(EternityDateTime.class, null));
+		final SimpleProperty seconds = new SimpleProperty("TotalSeconds", new TypePair(int.class, null));
+		seconds.value = 1234;
+		seconds.obj = 1234;
+		target.properties.add(seconds);
+
+		final ComplexProperty alias = new ComplexProperty(
+			"OtherTime", new TypePair(EternityDateTime.class, null));
+		alias.reference = new uk.me.mantas.eternity.serializer.properties.Reference(7);
+		alias.reference.isProcessed = false;
+		alias.reference.target = target;
+
+		assertSame(target, Property.resolve(alias));
+		assertEquals(1234, ((SimpleProperty) Property.find(alias, "TotalSeconds").get()).value);
+	}
+
+	@Test
+	public void indexedObjectLookupTracksAddsAndRemovals () throws Exception {
+		final SaveModel save = model();
+		assertTrue(save.object(PLAYER_GUID).isPresent());
+
+		final UUID fresh = UUID.randomUUID();
+		final SaveObject built = SaveObject.builder("Added_Test", fresh, "AR_0001")
+			.component(ComponentBuilder.of("InstanceID").guid("Guid", fresh).build())
+			.build();
+
+		assertFalse(save.object(fresh.toString()).isPresent());
+		save.add(built);
+		assertTrue(save.object(fresh.toString().toUpperCase()).isPresent());
+		assertEquals("Added_Test", save.object(fresh.toString()).get().name());
+
+		save.remove(built);
+		assertFalse(save.object(fresh.toString()).isPresent());
+	}
+
+	@Test
+	public void componentTypedReadersAndValueListMaintainCapacity () throws Exception {
+		final SaveModel save = model();
+		final SaveObject player = save.player().get();
+		final Component stats = player.component("CharacterStats").get();
+
+		assertTrue(stats.getInt("BaseMight").isPresent());
+		assertTrue(stats.entries().containsKey("BaseMight"));
+
+		final SaveObject global = save.inGameGlobal().get();
+		final Component stronghold = global.component("Stronghold").get();
+		assertTrue(stronghold.getBoolean("SerializedIsActivated").isPresent());
+
+		final CollectionProperty listProp = new CollectionProperty(
+			null, new TypePair(uk.me.mantas.eternity.serializer.CSharpCollection.class, null));
+		listProp.elementType = new TypePair(String.class, "System.String, mscorlib");
+		listProp.properties.add(ComponentBuilder.field("Capacity", int.class, 1));
+
+		final uk.me.mantas.eternity.save.model.ValueList list =
+			uk.me.mantas.eternity.save.model.ValueList.of(listProp);
+		list.add(String.class, null, "First");
+		list.add(String.class, null, "Second");
+		assertEquals(Arrays.asList("First", "Second"), list.values());
+		assertEquals(2, ((SimpleProperty) Property.find(listProp, "Capacity").get()).value);
+	}
+
+	@Test
+	public void typedValueParsesComplexTimeByTypeWithoutMirrorObj () throws Exception {
+		final ComplexProperty dt = new ComplexProperty(
+			"Now", new TypePair(EternityDateTime.class, null));
+		assertEquals(99, TypedValue.fromComplex(dt, "99"));
+
+		final ComplexProperty ti = new ComplexProperty(
+			"Span", new TypePair(EternityTimeInterval.class, null));
+		assertEquals(45, TypedValue.fromComplex(ti, "45"));
 	}
 
 	@FunctionalInterface

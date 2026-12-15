@@ -20,7 +20,6 @@ package uk.me.mantas.eternity.tests;
 
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
@@ -64,10 +63,7 @@ public class PacketHelpersTest extends TestHarness {
 	}
 
 	private Property someCharacter (final List<Property> packets) {
-		return packets.stream()
-			.filter(p -> p.obj instanceof ObjectPersistencePacket)
-			.filter(p -> ((ObjectPersistencePacket) p.obj).ObjectName.startsWith("Player_"))
-			.findFirst().get();
+		return SaveModel.of(packets).player().get().property();
 	}
 
 	@Test

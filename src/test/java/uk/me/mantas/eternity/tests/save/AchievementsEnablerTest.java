@@ -22,17 +22,13 @@ package uk.me.mantas.eternity.tests.save;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.AchievementsEnabler;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
-import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
-import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
-import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 import uk.me.mantas.eternity.tests.TestHarness;
-import uk.me.mantas.eternity.save.model.SaveObject;
 
 import java.io.File;
 import java.io.IOException;
@@ -41,7 +37,6 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.Assert.*;
-import static uk.me.mantas.eternity.EKUtils.findComponent;
 
 public class AchievementsEnablerTest extends TestHarness {
 
@@ -79,13 +74,8 @@ public class AchievementsEnablerTest extends TestHarness {
 		, final String variable
 		, final boolean value) {
 
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket) || !(p instanceof ComplexProperty)) {
-				continue;
-			}
-
-			final Optional<Property> flag = SaveObject.of(p)
-				.flatMap(o -> o.component(component))
+		for (final SaveObject object : SaveModel.of(packets).objects()) {
+			final Optional<Property> flag = object.component(component)
 				.flatMap(c -> c.variable(variable));
 
 			if (flag.isPresent()) {
@@ -103,18 +93,11 @@ public class AchievementsEnablerTest extends TestHarness {
 			new PacketDeserializer(new File(saveDir, "MobileObjects.save")).deserialize();
 		assertTrue(deserialized.isPresent());
 
-		for (final Property p : deserialized.get().getPackets()) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) p.obj;
-			if (packet.ComponentPackets == null) continue;
-
-			final Optional<ComponentPersistencePacket> c =
-				findComponent(packet.ComponentPackets, component);
-
-			if (c.isPresent() && c.get().Variables != null
-				&& c.get().Variables.get(variable) instanceof Boolean) {
-
-				return (Boolean) c.get().Variables.get(variable);
+		for (final SaveObject object : SaveModel.of(deserialized.get()).objects()) {
+			final Optional<Boolean> flag = object.component(component)
+				.flatMap(c -> c.getBoolean(variable));
+			if (flag.isPresent()) {
+				return flag.get();
 			}
 		}
 

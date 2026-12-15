@@ -22,8 +22,8 @@ package uk.me.mantas.eternity.tests.save;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.GuidRemap;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.properties.Property;
@@ -65,7 +65,7 @@ public class GuidRemapTest extends TestHarness {
 
 		final List<String> ids = new ArrayList<>();
 		for (final Property object : objects) {
-			ids.add(((ObjectPersistencePacket) object.obj).ObjectID);
+			ids.add(SaveObject.of(object).get().id());
 		}
 
 		return ids;
@@ -102,5 +102,26 @@ public class GuidRemapTest extends TestHarness {
 		assertEquals(Collections.emptySet()
 			, GuidRemap.heldByAreas(save, Collections.singletonList("0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f")));
 		assertEquals(Collections.emptySet(), GuidRemap.heldByAreas(new File(save, "404"), Collections.emptyList()));
+	}
+
+	@Test
+	public void streamingScanFindsUuidsStraddlingChunkBoundaries () throws Exception {
+		final File save = EKUtils.createTempDir(PREFIX).get();
+		final String at64k = "11111111-2222-4333-8444-555555555555";
+		final String at128k = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+		// Build a 140 KB synthetic area file with UUIDs straddling exact 64 KB
+		// and 128 KB boundaries so chunked streaming cannot miss split IDs.
+		final byte[] data = new byte[140 * 1024];
+		Arrays.fill(data, (byte) 'x');
+		final byte[] b1 = at64k.toUpperCase().getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+		final byte[] b2 = at128k.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+		System.arraycopy(b1, 0, data, 65536 - 18, b1.length);
+		System.arraycopy(b2, 0, data, 131072 - 10, b2.length);
+
+		FileUtils.writeByteArrayToFile(new File(save, "AR_9999_Boundary.lvl"), data);
+
+		final Set<String> held = GuidRemap.heldByAreas(save, Arrays.asList(at64k, at128k));
+		assertEquals(new HashSet<>(Arrays.asList(at64k, at128k)), held);
 	}
 }

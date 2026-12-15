@@ -22,10 +22,11 @@ package uk.me.mantas.eternity.tests.save;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.PartyManager;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
+import uk.me.mantas.eternity.save.model.ValueList;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.properties.Property;
@@ -37,7 +38,6 @@ import java.net.URISyntaxException;
 import java.util.*;
 
 import static org.junit.Assert.*;
-import static uk.me.mantas.eternity.EKUtils.findComponent;
 
 public class PartyManagerTest extends TestHarness {
 	private static final String PLAYER_GUID = "09517a0d-4fec-407c-a749-a531f3be64e0";
@@ -65,54 +65,36 @@ public class PartyManagerTest extends TestHarness {
 		return deserialized.get();
 	}
 
-	private ObjectPersistencePacket findByID (
+	private SaveObject findByID (
 		final List<Property> packets
 		, final String objectID) {
 
-		return packets.stream()
-			.filter(p -> p.obj instanceof ObjectPersistencePacket)
-			.map(p -> (ObjectPersistencePacket) p.obj)
-			.filter(p -> objectID.equals(p.ObjectID)
-				&& (p.ObjectName == null || !p.ObjectName.endsWith("_stored")))
+		return SaveModel.of(packets).objects().stream()
+			.filter(p -> objectID.equals(p.id())
+				&& (p.name() == null || !p.name().endsWith("_stored")))
 			.findFirst().orElse(null);
 	}
 
-	private Optional<ObjectPersistencePacket> findRecordFor (
+	private Optional<SaveObject> findRecordFor (
 		final List<Property> packets
 		, final String characterID) {
 
-		return packets.stream()
-			.filter(p -> p.obj instanceof ObjectPersistencePacket)
-			.map(p -> (ObjectPersistencePacket) p.obj)
-			.filter(p -> p.ObjectName != null && p.ObjectName.endsWith("_stored"))
-			.filter(p -> {
-				final Optional<ComponentPersistencePacket> info =
-					findComponent(p.ComponentPackets, "StoredCharacterInfo");
-				return info.isPresent()
-					&& characterID.equals(String.valueOf(info.get().Variables.get("GUID")));
-			})
+		return SaveModel.of(packets).objects().stream()
+			.filter(p -> p.name() != null && p.name().endsWith("_stored"))
+			.filter(p -> p.component("StoredCharacterInfo")
+				.flatMap(info -> info.get("GUID"))
+				.map(String::valueOf)
+				.map(characterID::equals)
+				.orElse(false))
 			.findFirst();
 	}
 
 	private List<String> storedGuidList (final List<Property> packets) {
-		final List<String> result = new ArrayList<>();
-		packets.stream()
-			.filter(p -> p.obj instanceof ObjectPersistencePacket)
-			.map(p -> (ObjectPersistencePacket) p.obj)
-			.filter(p -> p.ObjectName != null && p.ObjectName.startsWith("InGameGlobal("))
-			.findFirst()
-			.flatMap(p -> findComponent(p.ComponentPackets, "Stronghold"))
-			.ifPresent(stronghold -> {
-				final Object list = stronghold.Variables.get("SerializedStoredGuids");
-				if (list instanceof CSharpCollection) {
-					final Iterator it = ((CSharpCollection) list).iterator();
-					while (it.hasNext()) {
-						result.add(String.valueOf(it.next()));
-					}
-				}
-			});
-
-		return result;
+		return SaveModel.of(packets).inGameGlobal()
+			.flatMap(p -> p.component("Stronghold"))
+			.flatMap(stronghold -> stronghold.valueList("SerializedStoredGuids"))
+			.map(ValueList::strings)
+			.orElseGet(ArrayList::new);
 	}
 
 	@Test
@@ -138,39 +120,35 @@ public class PartyManagerTest extends TestHarness {
 
 		// The companion physically moved to the Great Hall and traded her
 		// PartyMemberAI for a plain AIPackageController.
-		final ObjectPersistencePacket calisca = findByID(packets, COMPANION_GUID);
+		final SaveObject calisca = findByID(packets, COMPANION_GUID);
 		assertNotNull(calisca);
-		assertEquals(STRONGHOLD_LEVEL, calisca.LevelName);
-		assertFalse(findComponent(calisca.ComponentPackets, "PartyMemberAI").isPresent());
-		assertTrue(findComponent(calisca.ComponentPackets, "AIPackageController").isPresent());
+		assertEquals(STRONGHOLD_LEVEL, calisca.levelName());
+		assertFalse(calisca.component("PartyMemberAI").isPresent());
+		assertTrue(calisca.component("AIPackageController").isPresent());
 
 		// Stored characters are packed away: the save was not made in the
 		// stronghold level, so the game must not try to spawn her locally.
-		assertTrue(calisca.Packed);
+		assertEquals(Boolean.TRUE, calisca.get("Packed").get());
 
-		final ComponentPersistencePacket ai =
-			findComponent(calisca.ComponentPackets, "AIPackageController").get();
-		assertEquals(Boolean.TRUE, ai.Variables.get("IsActive"));
-		assertEquals(Boolean.FALSE, ai.Variables.get("Patroller"));
+		final Component ai = calisca.component("AIPackageController").get();
+		assertEquals(Boolean.TRUE, ai.getBoolean("IsActive").get());
+		assertEquals(Boolean.FALSE, ai.getBoolean("Patroller").get());
 
 		// The record points back at her and is listed in the stronghold.
-		final Optional<ObjectPersistencePacket> record =
-			findRecordFor(packets, COMPANION_GUID);
+		final Optional<SaveObject> record = findRecordFor(packets, COMPANION_GUID);
 		assertTrue(record.isPresent());
 
-		final ComponentPersistencePacket info =
-			findComponent(record.get().ComponentPackets, "StoredCharacterInfo").get();
-		assertEquals("Calisca", info.Variables.get("DisplayName"));
-		assertEquals("Calisca", String.valueOf(info.Variables.get("NamedCompanion")));
+		final Component info = record.get().component("StoredCharacterInfo").get();
+		assertEquals("Calisca", info.getString("DisplayName").get());
+		assertEquals("Calisca", String.valueOf(info.get("NamedCompanion").get()));
 
 		final List<String> stored = storedGuidList(packets);
 		assertEquals(1, stored.size());
-		assertEquals(record.get().ObjectID, stored.get(0));
+		assertEquals(record.get().id(), stored.get(0));
 
 		// The record also carries a matching InstanceID.
-		final ComponentPersistencePacket instance =
-			findComponent(record.get().ComponentPackets, "InstanceID").get();
-		assertEquals(record.get().ObjectID, String.valueOf(instance.Variables.get("Guid")));
+		final Component instance = record.get().component("InstanceID").get();
+		assertEquals(record.get().id(), String.valueOf(instance.get("Guid").get()));
 	}
 
 	@Test
@@ -201,23 +179,22 @@ public class PartyManagerTest extends TestHarness {
 
 		// She is back in the party, standing exactly on the player (a
 		// guaranteed-valid spawn position), unpacked so the game spawns her.
-		final ObjectPersistencePacket calisca = findByID(packets, COMPANION_GUID);
-		final ObjectPersistencePacket player = findByID(packets, PLAYER_GUID);
+		final SaveObject calisca = findByID(packets, COMPANION_GUID);
+		final SaveObject player = findByID(packets, PLAYER_GUID);
 		assertNotNull(calisca);
-		assertEquals(player.LevelName, calisca.LevelName);
-		assertEquals(player.Location.x, calisca.Location.x, 1e-4);
-		assertEquals(player.Location.y, calisca.Location.y, 1e-4);
-		assertEquals(player.Location.z, calisca.Location.z, 1e-4);
-		assertFalse(calisca.Packed);
-		assertFalse(findComponent(calisca.ComponentPackets, "AIPackageController").isPresent());
+		assertEquals(player.levelName(), calisca.levelName());
+		assertEquals(player.location().x, calisca.location().x, 1e-4);
+		assertEquals(player.location().y, calisca.location().y, 1e-4);
+		assertEquals(player.location().z, calisca.location().z, 1e-4);
+		assertEquals(Boolean.FALSE, calisca.get("Packed").get());
+		assertFalse(calisca.component("AIPackageController").isPresent());
 
-		final Optional<ComponentPersistencePacket> ai =
-			findComponent(calisca.ComponentPackets, "PartyMemberAI");
+		final Optional<Component> ai = calisca.component("PartyMemberAI");
 		assertTrue(ai.isPresent());
-		assertEquals(Boolean.TRUE, ai.get().Variables.get("IsActiveInParty"));
-		assertEquals(Boolean.TRUE, ai.get().Variables.get("IsInSlot"));
+		assertEquals(Boolean.TRUE, ai.get().getBoolean("IsActiveInParty").get());
+		assertEquals(Boolean.TRUE, ai.get().getBoolean("IsInSlot").get());
 
-		final int slot = (int) ai.get().Variables.get("AssignedSlot");
+		final int slot = ai.get().getInt("AssignedSlot").get();
 		assertTrue(slot > 0 && slot < 6);
 	}
 
@@ -274,14 +251,10 @@ public class PartyManagerTest extends TestHarness {
 
 		// Calisca must still be in the party: nothing was applied.
 		final DeserializedPackets packets = deserialize(saveDir);
-		final Optional<Property> calisca = packets.getPackets().stream()
-			.filter(p -> p.obj instanceof ObjectPersistencePacket)
-			.filter(p -> COMPANION_GUID.equalsIgnoreCase(
-				((ObjectPersistencePacket) p.obj).ObjectID))
-			.findFirst();
+		final Optional<SaveObject> calisca = SaveModel.of(packets).object(COMPANION_GUID);
 
 		assertTrue(calisca.isPresent());
-		assertTrue(new PartyManager(saveDir).isInParty(calisca.get()));
+		assertTrue(new PartyManager(saveDir).isInParty(calisca.get().property()));
 	}
 
 	@Test

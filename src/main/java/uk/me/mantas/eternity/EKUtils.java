@@ -20,8 +20,6 @@ package uk.me.mantas.eternity;
 
 import org.json.JSONException;
 import org.json.JSONObject;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.SerializerFormat;
@@ -37,12 +35,9 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.util.AbstractMap;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BinaryOperator;
-import java.util.function.Function;
 
 public class EKUtils {
 	private static final Logger logger = Logger.getLogger(EKUtils.class);
@@ -176,47 +171,6 @@ public class EKUtils {
 		return (u, v) -> { throw new IllegalStateException(String.format("Duplicate key %s", u)); };
 	}
 
-	// The finders below read the deserializer's mirror of an object (its
-	// ObjectPersistencePacket), which is what the file held when it was read:
-	// they are for readers, the opener and the comparisons. Anything that
-	// writes a save reads and writes the tree, through the save model
-	// (invariant 26).
-
-	public static Optional<Property> findProperty (
-		final List<Property> haystack
-		, final String needle) {
-
-		return findProperty(haystack, objectName -> objectName.trim().equalsIgnoreCase(needle));
-	}
-
-	public static Optional<Property> findProperty (
-		final List<Property> haystack
-		, final Function<String, Boolean> predicate) {
-
-		Optional<Property> found = Optional.empty();
-		for (final Property property : haystack) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final ObjectPersistencePacket packet = unwrapPacket(property);
-			if (packet.ObjectName == null) {
-				continue;
-			}
-
-			if (predicate.apply(packet.ObjectName)) {
-				found = Optional.of(property);
-				break;
-			}
-		}
-
-		return found;
-	}
-
-	public static ObjectPersistencePacket unwrapPacket (final Property property) {
-		return (ObjectPersistencePacket) property.obj;
-	}
-
 	// Extracts a user-facing character name from a mobile object name,
 	// e.g. "Companion_Calisca(Clone)_1" -> "Calisca".
 	public static String extractCharacterName (final String objectName) {
@@ -232,18 +186,7 @@ public class EKUtils {
 		return name;
 	}
 
-	public static Optional<ComponentPersistencePacket> findComponent (
-		final ComponentPersistencePacket[] haystack
-		, final String needle) {
-
-		return Arrays.stream(haystack)
-			.filter(component -> component != null)
-			.filter(component -> component.TypeString.equalsIgnoreCase(needle))
-			.findFirst();
-	}
-
 	/**
-	 * An independent copy of a component packet	/**
 	 * An independent copy of a component packet: its TypeString and a fresh
 	 * Variables dictionary of new SimpleProperty instances, every type carried
 	 * across exactly.

@@ -39,8 +39,15 @@ import uk.me.mantas.eternity.save.GameText;
 import uk.me.mantas.eternity.save.ItemCatalog;
 import uk.me.mantas.eternity.save.StrongholdCatalog;
 import uk.me.mantas.eternity.save.SavedGameOpener;
-import uk.me.mantas.eternity.serializer.PacketDeserializer;
+import uk.me.mantas.eternity.save.model.ComponentBuilder;
+import uk.me.mantas.eternity.save.model.SaveObject;
+import uk.me.mantas.eternity.serializer.TypePair;
+import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
+import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
+import uk.me.mantas.eternity.serializer.properties.NullProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
+import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
+import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 import uk.me.mantas.eternity.tests.ExposedClass;
 import uk.me.mantas.eternity.tests.TestHarness;
 
@@ -769,27 +776,38 @@ public class SavedGameOpenerTest extends TestHarness {
 		}
 	}
 
+	private static SaveObject fakeObject (
+		final String name, final String id, final ComplexProperty... components) {
+
+		final SaveObject.Builder builder = SaveObject.builder(name, UUID.randomUUID(), "");
+		for (final ComplexProperty component : components) {
+			builder.component(component);
+		}
+
+		final SaveObject object = builder.build();
+		Property.find(object.property(), "ObjectID").ifPresent(prop -> {
+			final SimpleProperty simple = (SimpleProperty) prop;
+			simple.value = id;
+			simple.obj = id;
+		});
+		return object;
+	}
+
+	private static SimpleProperty simple (final String name, final Object value) {
+		final SimpleProperty prop = new SimpleProperty(name, new TypePair(value.getClass(), null));
+		prop.value = value;
+		prop.obj = value;
+		return prop;
+	}
+
 	@Test
 	public void extractGlobalsTest () {
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final Property startsWithGlobal = mock(Property.class);
-		final Property startsWithInGameGlobal = mock(Property.class);
-		final Property notFound = mock(Property.class);
+		final SaveObject startsWithGlobal = fakeObject("Global(Clone)", "g1");
+		final SaveObject startsWithInGameGlobal = fakeObject("InGameGlobal(Clone)", "g2");
+		final SaveObject notFound = fakeObject("SecondWind(Clone)", "g3");
 
-		final List<Property> gameObjects =
+		final List<SaveObject> gameObjects =
 			ImmutableList.of(startsWithGlobal, startsWithInGameGlobal, notFound);
-
-		final ObjectPersistencePacket startsWithGlobalPacket = new ObjectPersistencePacket();
-		startsWithGlobalPacket.ObjectName = "Global(Clone)";
-		startsWithGlobal.obj = startsWithGlobalPacket;
-
-		final ObjectPersistencePacket startsWithInGameGlobalPacket = new ObjectPersistencePacket();
-		startsWithInGameGlobalPacket.ObjectName = "InGameGlobal(Clone)";
-		startsWithInGameGlobal.obj = startsWithInGameGlobalPacket;
-
-		final ObjectPersistencePacket notFoundPacket = new ObjectPersistencePacket();
-		notFoundPacket.ObjectName = "SecondWind(Clone)";
-		notFound.obj = notFoundPacket;
 
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
@@ -797,7 +815,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		final Map<Object, Class> argMap = new HashMap<>();
 		argMap.put(gameObjects, List.class);
 
-		final Map<String, Property> globals = exposedOpener.call("extractGlobals", argMap);
+		final Map<String, SaveObject> globals = exposedOpener.call("extractGlobals", argMap);
 		assertEquals(2, globals.size());
 		assertSame(startsWithGlobal, globals.get("Global"));
 		assertSame(startsWithInGameGlobal, globals.get("InGameGlobal"));
@@ -806,22 +824,16 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void globalsToJSONTest () {
 		final Environment mockEnvironment = mockEnvironment();
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final Property global = mock(Property.class);
-		final ComponentPersistencePacket found = new ComponentPersistencePacket();
-		final ComponentPersistencePacket notFound = new ComponentPersistencePacket();
-
 		when(mockEnvironment.config().usefulGlobals()).thenReturn(ImmutableList.of("Found"));
-		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
-		packet.ComponentPackets = new ComponentPersistencePacket[] {found, notFound};
-		global.obj = packet;
 
-		found.TypeString = "Found";
-		notFound.TypeString = "NotFound";
-
-		found.Variables = new HashMap<>();
-		found.Variables.put("SupportedType", 1);
-		found.Variables.put("UnsupportedType", new CurrencyValue());
+		final ComplexProperty currency =
+			new ComplexProperty(null, new TypePair(CurrencyValue.class, null));
+		final SaveObject global = fakeObject("Global(Clone)", "g1"
+			, ComponentBuilder.of("Found")
+				.integer("SupportedType", 1)
+				.raw("UnsupportedType", currency)
+				.build()
+			, ComponentBuilder.of("NotFound").build());
 
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
@@ -832,48 +844,21 @@ public class SavedGameOpenerTest extends TestHarness {
 
 	@Test
 	public void extractCharactersTest () {
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final Property noObjectID = mock(Property.class);
-		final Property startsWithCompanion = mock(Property.class);
-		final Property startsWithLowercaseCompanion = mock(Property.class);
-		final Property startsWithPlayer = mock(Property.class);
+		final SaveObject noObjectID = fakeObject("", null);
+		final SaveObject startsWithCompanion = fakeObject("Companion_A", "Key_A");
+		final SaveObject startsWithLowercaseCompanion = fakeObject("companion_C", "Key_C");
+		final SaveObject startsWithPlayer = fakeObject("Player_B", "Key_B");
 
-		final List<Property> gameObjects = new ArrayList<Property>(){{
-			add(noObjectID);
-			add(startsWithCompanion);
-			add(startsWithLowercaseCompanion);
-			add(startsWithPlayer);
-		}};
-
-		final ObjectPersistencePacket noObjectIDPacket = new ObjectPersistencePacket();
-		noObjectIDPacket.ObjectName = "";
-		noObjectIDPacket.ObjectID = null;
-		noObjectID.obj = noObjectIDPacket;
-
-		final ObjectPersistencePacket startsWithCompanionPacket = new ObjectPersistencePacket();
-		startsWithCompanionPacket.ObjectName = "Companion_A";
-		startsWithCompanionPacket.ObjectID = "Key_A";
-		startsWithCompanion.obj = startsWithCompanionPacket;
-
-		final ObjectPersistencePacket startsWithLowercaseCompanionPacket =
-			new ObjectPersistencePacket();
-		startsWithLowercaseCompanionPacket.ObjectName = "companion_C";
-		startsWithLowercaseCompanionPacket.ObjectID = "Key_C";
-		startsWithLowercaseCompanion.obj = startsWithLowercaseCompanionPacket;
-
-		final ObjectPersistencePacket startsWithPlayerPacket = new ObjectPersistencePacket();
-		startsWithPlayerPacket.ObjectName = "Player_B";
-		startsWithPlayerPacket.ObjectID = "Key_B";
-		startsWithPlayer.obj = startsWithPlayerPacket;
+		final List<SaveObject> gameObjects = ImmutableList.of(
+			noObjectID, startsWithCompanion, startsWithLowercaseCompanion, startsWithPlayer);
 
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 
-		final Map<Object, Class> argMap = new HashMap<Object, Class>(){{
-			put(gameObjects, List.class);
-		}};
+		final Map<Object, Class> argMap = new HashMap<>();
+		argMap.put(gameObjects, List.class);
 
-		final Map<String, Property> characters = exposedOpener.call("extractCharacters", argMap);
+		final Map<String, SaveObject> characters = exposedOpener.call("extractCharacters", argMap);
 		assertEquals(3, characters.size());
 		assertSame(startsWithCompanion, characters.get("Key_A"));
 		assertSame(startsWithLowercaseCompanion, characters.get("Key_C"));
@@ -882,22 +867,9 @@ public class SavedGameOpenerTest extends TestHarness {
 
 	@Test
 	public void extractPortraitTestSelectsFirst () {
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
-		final ComponentPersistencePacket firstComponent = new ComponentPersistencePacket();
-		final ComponentPersistencePacket secondComponent = new ComponentPersistencePacket();
-
-		firstComponent.TypeString = "Portrait";
-		secondComponent.TypeString = "Portrait";
-		firstComponent.Variables = new HashMap<>();
-		secondComponent.Variables = new HashMap<String, Object>() {{
-			put("m_textureLargePath", "png");
-		}};
-
-		packet.ComponentPackets = new ComponentPersistencePacket[]{
-			firstComponent
-			, secondComponent
-		};
+		final SaveObject packet = fakeObject("Player_A", "p1"
+			, ComponentBuilder.of("Portrait").build()
+			, ComponentBuilder.of("Portrait").text("m_textureLargePath", "png").build());
 
 		mockSettings();
 
@@ -911,17 +883,10 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void extractPortraitTestNoGameLocation () {
 		final Settings mockSettings = mockSettings();
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
-		final ComponentPersistencePacket component = new ComponentPersistencePacket();
-
-		component.TypeString = "Portrait";
-		component.Variables = new HashMap<String, Object>(){{
-			put("m_textureLargePath", "png");
-		}};
+		final SaveObject packet = fakeObject("Player_A", "p1"
+			, ComponentBuilder.of("Portrait").text("m_textureLargePath", "png").build());
 
 		mockSettings.json = new JSONObject();
-		packet.ComponentPackets = new ComponentPersistencePacket[]{ component };
 
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
@@ -934,18 +899,12 @@ public class SavedGameOpenerTest extends TestHarness {
 	public void extractPortraitTestPortraitNotFound () throws URISyntaxException {
 		final Settings mockSettings = mockSettings();
 		final Logger mockLogger = interceptLogging(SavedGameOpener.class);
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
-		final ComponentPersistencePacket component = new ComponentPersistencePacket();
 		final File testResources = new File(getClass().getResource("/").toURI());
 
-		component.TypeString = "Portrait";
-		component.Variables = new HashMap<String, Object>(){{
-			put("m_textureLargePath", "../404");
-		}};
+		final SaveObject packet = fakeObject("Player_A", "p1"
+			, ComponentBuilder.of("Portrait").text("m_textureLargePath", "../404").build());
 
 		mockSettings.json = new JSONObject().put("gameLocation", testResources.getAbsolutePath());
-		packet.ComponentPackets = new ComponentPersistencePacket[]{ component };
 
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
@@ -961,9 +920,6 @@ public class SavedGameOpenerTest extends TestHarness {
 	public void extractPortraitTestUnmappedCompanion () throws URISyntaxException {
 		final Settings mockSettings = mockSettings();
 		final Logger mockLogger = interceptLogging(SavedGameOpener.class);
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
-		final ComponentPersistencePacket component = new ComponentPersistencePacket();
 		final File testResources = new File(getClass().getResource("/").toURI());
 		final String companionPortraitPath =
 			Environment.getInstance().config().companionPortraitPath();
@@ -975,10 +931,8 @@ public class SavedGameOpenerTest extends TestHarness {
 				.toFile();
 
 		mockSettings.json = new JSONObject().put("gameLocation", testResources.getAbsolutePath());
-		packet.ObjectName = "Companion_Unmapped";
-		component.TypeString = "Portrait";
-		component.Variables = new HashMap<>();
-		packet.ComponentPackets = new ComponentPersistencePacket[]{ component };
+		final SaveObject packet = fakeObject("Companion_Unmapped", "c1"
+			, ComponentBuilder.of("Portrait").build());
 
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
@@ -994,9 +948,6 @@ public class SavedGameOpenerTest extends TestHarness {
 	public void extractPortraitTestMappedCompanion () throws URISyntaxException {
 		final Settings mockSettings = mockSettings();
 		final Logger mockLogger = interceptLogging(SavedGameOpener.class);
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
-		final ComponentPersistencePacket component = new ComponentPersistencePacket();
 		final File testResources = new File(getClass().getResource("/").toURI());
 		final String companionPortraitPath =
 			Environment.getInstance().config().companionPortraitPath();
@@ -1008,10 +959,8 @@ public class SavedGameOpenerTest extends TestHarness {
 				.toFile();
 
 		mockSettings.json = new JSONObject().put("gameLocation", testResources.getAbsolutePath());
-		packet.ObjectName = "Companion_Grieving_Mother";
-		component.TypeString = "Portrait";
-		component.Variables = new HashMap<>();
-		packet.ComponentPackets = new ComponentPersistencePacket[]{ component };
+		final SaveObject packet = fakeObject("Companion_Grieving_Mother", "c1"
+			, ComponentBuilder.of("Portrait").build());
 
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
@@ -1025,83 +974,60 @@ public class SavedGameOpenerTest extends TestHarness {
 
 	@Test
 	public void detectDeadTest () {
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
-		final ComponentPersistencePacket component = new ComponentPersistencePacket();
-
-		component.TypeString = "Health";
-		component.Variables = new HashMap<>();
-		packet.ComponentPackets = new ComponentPersistencePacket[]{ component };
-
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
-		boolean result = exposedOpener.call("detectDead", packet);
-		assertFalse(result);
 
-		component.Variables = new HashMap<String, Object>(){{
-			put("CurrentHealth", 1f);
-		}};
+		final SaveObject empty = fakeObject("Player_A", "p1"
+			, ComponentBuilder.of("Health").build());
+		assertFalse((boolean) exposedOpener.call("detectDead", empty));
 
-		result = exposedOpener.call("detectDead", packet);
-		assertFalse(result);
+		final SaveObject alive = fakeObject("Player_A", "p1"
+			, ComponentBuilder.of("Health").floating("CurrentHealth", 1f).build());
+		assertFalse((boolean) exposedOpener.call("detectDead", alive));
 
-		component.Variables = new HashMap<String, Object>(){{
-			put("CurrentHealth", 0f);
-		}};
-
-		result = exposedOpener.call("detectDead", packet);
-		assertTrue(result);
+		final SaveObject dead = fakeObject("Player_A", "p1"
+			, ComponentBuilder.of("Health").floating("CurrentHealth", 0f).build());
+		assertTrue((boolean) exposedOpener.call("detectDead", dead));
 	}
 
 	@Test
 	public void extractNameTest () {
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 
-		packet.ObjectName = "NoUnderscore";
-		String result = exposedOpener.call("extractName", packet);
-		assertEquals("", result);
-
-		packet.ObjectName = "Player_HasUnderscore";
-		result = exposedOpener.call("extractName", packet);
-		assertEquals("HasUnderscore", result);
-
-		packet.ObjectName = "Player_HasBracket(Clone)_1";
-		result = exposedOpener.call("extractName", packet);
-		assertEquals("HasBracket", result);
+		assertEquals("", exposedOpener.call("extractName", fakeObject("NoUnderscore", "p1")));
+		assertEquals("HasUnderscore"
+			, exposedOpener.call("extractName", fakeObject("Player_HasUnderscore", "p1")));
+		assertEquals("HasBracket"
+			, exposedOpener.call("extractName", fakeObject("Player_HasBracket(Clone)_1", "p1")));
 	}
 
 	@Test
 	public void extractCharacterStatsTest () {
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
-		final ComponentPersistencePacket notStatsComponent = new ComponentPersistencePacket();
-		final ComponentPersistencePacket statsComponent = new ComponentPersistencePacket();
+		final ComplexProperty notStatsComponent = ComponentBuilder.of("NotCharacterStats").build();
+		final ComplexProperty statsComponent = ComponentBuilder.of("CharacterStats")
+			.integer("Integer", 1)
+			.floating("Float", 1f)
+			.text("String", "1")
+			.raw("UnsignedInteger", simple(null, UnsignedInteger.valueOf(1L)))
+			.raw("NotSupported", simple(null, new byte[0]))
+			.build();
+
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 
-		notStatsComponent.TypeString = "NotCharacterStats";
-		statsComponent.TypeString = "CharacterStats";
-		statsComponent.Variables = new HashMap<String, Object>(){{
-			put("Integer", 1);
-			put("Float", 1f);
-			put("String", "1");
-			put("UnsignedInteger", UnsignedInteger.valueOf(1L));
-			put("NotSupported", new byte[0]);
-		}};
-
-		packet.ComponentPackets = new ComponentPersistencePacket[]{ notStatsComponent };
-		Optional<Map<String, Object>> result = exposedOpener.call("extractCharacterStats", packet);
+		final SaveObject withoutStats = fakeObject("Player_A", "p1", notStatsComponent);
+		Optional<Map<String, Object>> result =
+			exposedOpener.call("extractCharacterStats", withoutStats);
 		assertFalse(result.isPresent());
-		packet.ComponentPackets = new ComponentPersistencePacket[]{
-			notStatsComponent
-			, null
-			, statsComponent
-		};
 
-		result = exposedOpener.call("extractCharacterStats", packet);
+		final SaveObject withStats = fakeObject("Player_A", "p1", notStatsComponent);
+		final SingleDimensionalArrayProperty components =
+			(SingleDimensionalArrayProperty) Property.find(withStats.property(), "ComponentPackets").get();
+		components.items.add(new NullProperty(null));
+		components.items.add(statsComponent);
+
+		result = exposedOpener.call("extractCharacterStats", withStats);
 		assertTrue(result.isPresent());
 		assertEquals(
 			"{\"type\":\"java.lang.Integer\",\"value\":1}"
@@ -1120,26 +1046,13 @@ public class SavedGameOpenerTest extends TestHarness {
 
 	@Test
 	public void detectCompanionTest () {
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
-		final ObjectPersistencePacket packet = new ObjectPersistencePacket();
 		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
 		final ExposedClass exposedOpener = expose(savedGameOpener);
 
-		packet.ObjectName = "Companion_Calisca";
-		boolean result = exposedOpener.call("detectCompanion", packet);
-		assertTrue(result);
-
-		packet.ObjectName = "companion_Heodan";
-		result = exposedOpener.call("detectCompanion", packet);
-		assertTrue(result);
-
-		packet.ObjectName = "Companion_Generic_(Clone)_1";
-		result = exposedOpener.call("detectCompanion", packet);
-		assertFalse(result);
-
-		packet.ObjectName = "Player_Fyorl";
-		result = exposedOpener.call("detectCompanion", packet);
-		assertFalse(result);
+		assertTrue((boolean) exposedOpener.call("detectCompanion", fakeObject("Companion_Calisca", "c1")));
+		assertTrue((boolean) exposedOpener.call("detectCompanion", fakeObject("companion_Heodan", "c2")));
+		assertFalse((boolean) exposedOpener.call("detectCompanion", fakeObject("Companion_Generic_(Clone)_1", "c3")));
+		assertFalse((boolean) exposedOpener.call("detectCompanion", fakeObject("Player_Fyorl", "p1")));
 	}
 
 	private static final class ExtractCurrencySetup {
@@ -1153,7 +1066,6 @@ public class SavedGameOpenerTest extends TestHarness {
 	}
 
 	private ExtractCurrencySetup setupExtractCurrency () {
-		final CefQueryCallback mockCallback = mock(CefQueryCallback.class);
 		final Logger mockLogger = interceptLogging(SavedGameOpener.class);
 		final SavedGameOpener opener = new SavedGameOpener("");
 		final ExposedClass exposedOpener = expose(opener);
@@ -1163,9 +1075,8 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void extractCurrencyTestNoPlayerPacket () {
 		final ExtractCurrencySetup setup = setupExtractCurrency();
-		final Map<Object, Class> argMap = new HashMap<Object, Class>() {{
-			put(new ArrayList<Property>(), List.class);
-		}};
+		final Map<Object, Class> argMap = new HashMap<>();
+		argMap.put(new ArrayList<SaveObject>(), List.class);
 
 		assertEquals(0f, setup.opener.call("extractCurrency", argMap), 0f);
 		verify(setup.logger).error("Unable to find player mobile object.%n");
@@ -1174,16 +1085,9 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void extractCurrencyTestNoPlayerInventoryComponent () {
 		final ExtractCurrencySetup setup = setupExtractCurrency();
-		final Property property = mock(Property.class);
-		final ObjectPersistencePacket playerPacket = mock(ObjectPersistencePacket.class);
-		final List<Property> gameObjects = new ArrayList<Property>() {{add(property);}};
-		final Map<Object, Class> argMap = new HashMap<Object, Class>() {{
-			put(gameObjects, List.class);
-		}};
-
-		property.obj = playerPacket;
-		playerPacket.ObjectName = "Player_Elenor";
-		playerPacket.ComponentPackets = new ComponentPersistencePacket[0];
+		final List<SaveObject> gameObjects = ImmutableList.of(fakeObject("Player_Elenor", "p1"));
+		final Map<Object, Class> argMap = new HashMap<>();
+		argMap.put(gameObjects, List.class);
 
 		assertEquals(0f, setup.opener.call("extractCurrency", argMap), 0f);
 		verify(setup.logger).error("Unable to find PlayerInventory component.");
@@ -1192,21 +1096,10 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void extractCurrencyTestNoCurrencyTotalValue () {
 		final ExtractCurrencySetup setup = setupExtractCurrency();
-		final Property property = mock(Property.class);
-		final ObjectPersistencePacket playerPacket = mock(ObjectPersistencePacket.class);
-		final ComponentPersistencePacket inventoryComponent =
-			mock(ComponentPersistencePacket.class);
-
-		final List<Property> gameObjects = new ArrayList<Property>() {{add(property);}};
-		final Map<Object, Class> argMap = new HashMap<Object, Class>() {{
-			put(gameObjects, List.class);
-		}};
-
-		property.obj = playerPacket;
-		playerPacket.ObjectName = "Player_Elenor";
-		playerPacket.ComponentPackets = new ComponentPersistencePacket[] {inventoryComponent};
-		inventoryComponent.TypeString = "PlayerInventory";
-		inventoryComponent.Variables = new HashMap<>();
+		final List<SaveObject> gameObjects = ImmutableList.of(
+			fakeObject("Player_Elenor", "p1", ComponentBuilder.of("PlayerInventory").build()));
+		final Map<Object, Class> argMap = new HashMap<>();
+		argMap.put(gameObjects, List.class);
 
 		assertEquals(0f, setup.opener.call("extractCurrency", argMap), 0f);
 		verify(setup.logger).error("Unable to find currencyTotalValue in PlayerInventory component.");
@@ -1215,25 +1108,17 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void extractCurrencyTest () {
 		final ExtractCurrencySetup setup = setupExtractCurrency();
-		final Property property = mock(Property.class);
-		final ObjectPersistencePacket playerPacket = mock(ObjectPersistencePacket.class);
-		final CurrencyValue currencyValue = new CurrencyValue();
-		final ComponentPersistencePacket inventoryComponent =
-			mock(ComponentPersistencePacket.class);
+		final ComplexProperty currencyValue =
+			new ComplexProperty(null, new TypePair(CurrencyValue.class, null));
+		currencyValue.properties.add(simple("v", 3.14159f));
 
-		final List<Property> gameObjects = new ArrayList<Property>() {{add(property);}};
-		final Map<Object, Class> argMap = new HashMap<Object, Class>() {{
-			put(gameObjects, List.class);
-		}};
-
-		currencyValue.v = 3.14159f;
-		property.obj = playerPacket;
-		playerPacket.ObjectName = "Player_Elenor";
-		playerPacket.ComponentPackets = new ComponentPersistencePacket[] {inventoryComponent};
-		inventoryComponent.TypeString = "PlayerInventory";
-		inventoryComponent.Variables = new HashMap<String, Object>() {{
-			put("currencyTotalValue", currencyValue);
-		}};
+		final List<SaveObject> gameObjects = ImmutableList.of(
+			fakeObject("Player_Elenor", "p1"
+				, ComponentBuilder.of("PlayerInventory")
+					.raw("currencyTotalValue", currencyValue)
+					.build()));
+		final Map<Object, Class> argMap = new HashMap<>();
+		argMap.put(gameObjects, List.class);
 
 		assertEquals(3.14159f, setup.opener.call("extractCurrency", argMap), 1e-6f);
 	}
@@ -1302,20 +1187,15 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void globalsToJSONGlobalVariablesTest () {
 		final ExposedClass exposedOpener = expose(SavedGameOpener.class);
-		final Property globalProperty = mock(Property.class);
-		final ObjectPersistencePacket global = new ObjectPersistencePacket();
-		final ComponentPersistencePacket packet = new ComponentPersistencePacket();
-		final Hashtable<String, Integer> table = new Hashtable<>();
+		final DictionaryProperty table =
+			new DictionaryProperty(null, new TypePair(Hashtable.class, null));
+		table.items.add(new AbstractMap.SimpleEntry<>(simple(null, "A"), simple(null, 1)));
+		table.items.add(new AbstractMap.SimpleEntry<>(simple(null, "B"), simple(null, 2)));
 
-		globalProperty.obj = global;
-		global.ComponentPackets = new ComponentPersistencePacket[]{packet};
-		packet.TypeString = "GlobalVariables";
-		packet.Variables = new HashMap<>();
-		packet.Variables.put("m_data", table);
-		table.put("A", 1);
-		table.put("B", 2);
+		final SaveObject global = fakeObject("Global(Clone)", "g1"
+			, ComponentBuilder.of("GlobalVariables").raw("m_data", table).build());
 
-		final JSONObject result = exposedOpener.call("globalsToJSON", globalProperty);
+		final JSONObject result = exposedOpener.call("globalsToJSON", global);
 		assertEquals(
 			"{\"GlobalVariables\":{"
 				+ "\"A\":{\"type\":\"java.lang.Integer\",\"value\":1}"
@@ -1328,32 +1208,22 @@ public class SavedGameOpenerTest extends TestHarness {
 		final ExposedClass exposedOpener = expose(SavedGameOpener.class);
 
 		// Missing m_data in GlobalVariables should not NPE.
-		final Property globalProperty = mock(Property.class);
-		final ObjectPersistencePacket global = new ObjectPersistencePacket();
-		final ComponentPersistencePacket gv = new ComponentPersistencePacket();
-		globalProperty.obj = global;
-		global.ComponentPackets = new ComponentPersistencePacket[]{gv};
-		gv.TypeString = "GlobalVariables";
-		gv.Variables = new HashMap<>();
-		final JSONObject globalResult = exposedOpener.call("globalsToJSON", globalProperty);
+		final SaveObject global = fakeObject("Global(Clone)", "g1"
+			, ComponentBuilder.of("GlobalVariables").build());
+		final JSONObject globalResult = exposedOpener.call("globalsToJSON", global);
 		assertNotNull(globalResult);
 
 		// Null value in CharacterStats and missing OverrideName should not NPE.
-		final ObjectPersistencePacket ch = new ObjectPersistencePacket();
-		ch.ObjectName = "Companion_GGP(Clone)";
-		final ComponentPersistencePacket stats = new ComponentPersistencePacket();
-		stats.TypeString = "CharacterStats";
-		stats.Variables = new HashMap<>();
-		stats.Variables.put("Level", 5);
-		stats.Variables.put("NullEntry", null);
-		ch.ComponentPackets = new ComponentPersistencePacket[]{stats};
+		final SaveObject ch = fakeObject("Companion_GGP(Clone)", "guid-1"
+			, ComponentBuilder.of("CharacterStats")
+				.integer("Level", 5)
+				.nothing("NullEntry")
+				.build());
 
-		final Property charProp = mock(Property.class);
-		charProp.obj = ch;
 		final SavedGameOpener opener = new SavedGameOpener("");
 		final ExposedClass exposedInstance = expose(opener);
 		final Map<Object, Class> charArgs = new LinkedHashMap<>();
-		charArgs.put(new AbstractMap.SimpleEntry<>("guid-1", charProp), Map.Entry.class);
+		charArgs.put(new AbstractMap.SimpleEntry<>("guid-1", ch), Map.Entry.class);
 		final Optional<JSONObject> charJson = exposedInstance.call("charactersToJSON", charArgs);
 		assertTrue(charJson.isPresent());
 		assertEquals(5, charJson.get().getInt("level"));
@@ -1372,14 +1242,12 @@ public class SavedGameOpenerTest extends TestHarness {
 		final Settings mockSettings = mockSettings();
 		mockSettings.json = new JSONObject().put("gameLocation", gameDir.getAbsolutePath());
 
-		final ObjectPersistencePacket durance = new ObjectPersistencePacket();
-		durance.ObjectName = "Companion_GGP(Clone)";
-		durance.ComponentPackets = new ComponentPersistencePacket[0];
+		final SaveObject durance = fakeObject("Companion_GGP(Clone)", "c1");
 
 		final SavedGameOpener opener = new SavedGameOpener("");
 		final ExposedClass exposed = expose(opener);
 		final Map<Object, Class> args = new LinkedHashMap<>();
-		args.put(durance, ObjectPersistencePacket.class);
+		args.put(durance, SaveObject.class);
 		args.put(true, boolean.class);
 		final String encoded = exposed.call("extractPortrait", args);
 		assertEquals(java.util.Base64.getEncoder().encodeToString(durancePng), encoded);

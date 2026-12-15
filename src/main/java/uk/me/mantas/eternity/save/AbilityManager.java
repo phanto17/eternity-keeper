@@ -21,7 +21,6 @@ package uk.me.mantas.eternity.save;
 
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.game.GenericAbility.AbilityType;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
@@ -35,6 +34,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.AbstractMap;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -626,58 +626,59 @@ public class AbilityManager {
 	}
 
 	/**
-	 * Every ability a character owns, as ObjectID to the packet, in save order.
+	 * Every ability a character owns, as ObjectID to the object, in save order.
 	 * Shared with {@link SavedGameOpener} so the list the UI shows and the list
 	 * this class edits can't drift apart.
 	 */
-	public static Map<String, ObjectPersistencePacket> abilitiesOf (
+	public static Map<String, SaveObject> abilitiesOf (
 		final List<Property> packets, final String ownerName) {
 
-		final Map<String, ObjectPersistencePacket> owned = new LinkedHashMap<>();
 		if (ownerName == null) {
-			return owned;
+			return Collections.emptyMap();
 		}
 
-		for (final Property property : packets) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
+		return abilitiesByOwner(SaveModel.of(packets))
+			.getOrDefault(ownerName, Collections.emptyMap());
+	}
 
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (!ownerName.equals(packet.Parent) || packet.ComponentPackets == null
-				|| packet.ObjectID == null) {
-
+	/**
+	 * Groups every owned ability object in {@code save} by its {@code Parent}
+	 * object name in a single pass, avoiding repeated O(N) scans per character.
+	 */
+	public static Map<String, Map<String, SaveObject>> abilitiesByOwner (final SaveModel save) {
+		final Map<String, Map<String, SaveObject>> byOwner = new HashMap<>();
+		for (final SaveObject object : save.objects()) {
+			final String parent = object.parent();
+			final String id = object.id();
+			if (parent == null || id == null) {
 				continue;
 			}
 
 			boolean ability = false;
 			boolean item = false;
-			for (final uk.me.mantas.eternity.game.ComponentPersistencePacket component
-				: packet.ComponentPackets) {
-
-				if (component == null || component.TypeString == null) {
+			for (final Component component : object.components()) {
+				final String type = component.type();
+				if (type == null) {
 					continue;
 				}
 
 				// A potion or a trap carries an ability component describing
 				// what it does; those belong to the inventory, not here.
-				if (ITEM_COMPONENTS.contains(component.TypeString)) {
+				if (ITEM_COMPONENTS.contains(type)) {
 					item = true;
 				}
 
-				if (component.Variables != null
-					&& component.Variables.containsKey("EffectType")) {
-
+				if (component.variable("EffectType").isPresent()) {
 					ability = true;
 				}
 			}
 
 			if (ability && !item) {
-				owned.put(packet.ObjectID, packet);
+				byOwner.computeIfAbsent(parent, k -> new LinkedHashMap<>()).put(id, object);
 			}
 		}
 
-		return owned;
+		return byOwner;
 	}
 
 	private static final java.util.Set<String> ITEM_COMPONENTS =

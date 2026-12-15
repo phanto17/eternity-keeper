@@ -29,6 +29,7 @@ import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -56,6 +57,9 @@ import java.util.function.Supplier;
  */
 public final class SaveModel {
 	private final Supplier<List<Property>> packets;
+	private Map<String, SaveObject> byId = null;
+	private List<Property> indexedList = null;
+	private int indexedSize = -1;
 
 	private SaveModel (final Supplier<List<Property>> packets) {
 		this.packets = packets;
@@ -94,6 +98,17 @@ public final class SaveModel {
 		}
 
 		packets.get().add(object.property());
+		if (byId != null) {
+			if (indexedList == packets.get()) {
+				final String id = object.id();
+				if (id != null) {
+					byId.putIfAbsent(id.toLowerCase(Locale.ROOT), object);
+				}
+				indexedSize = packets.get().size();
+			} else {
+				invalidateIndex();
+			}
+		}
 	}
 
 	/**
@@ -106,6 +121,7 @@ public final class SaveModel {
 		for (int i = 0; i < list.size(); i++) {
 			if (list.get(i) == object.property()) {
 				list.remove(i);
+				invalidateIndex();
 				return;
 			}
 		}
@@ -163,7 +179,11 @@ public final class SaveModel {
 			.map(object -> object.id() != null && gone.contains(object.id().toLowerCase(Locale.ROOT)))
 			.orElse(false));
 
-		return before - packets.get().size();
+		final int removed = before - packets.get().size();
+		if (removed > 0) {
+			invalidateIndex();
+		}
+		return removed;
 	}
 
 	/** The header fields a new object has of its own. */
@@ -271,7 +291,38 @@ public final class SaveModel {
 
 	/** The object with this ObjectID, in whatever case either is written. */
 	public Optional<SaveObject> object (final String id) {
-		return first(object -> id != null && id.equalsIgnoreCase(object.id()));
+		if (id == null) {
+			return Optional.empty();
+		}
+
+		return Optional.ofNullable(index().get(id.toLowerCase(Locale.ROOT)));
+	}
+
+	private Map<String, SaveObject> index () {
+		final List<Property> list = packets.get();
+		if (byId == null || indexedList != list || indexedSize != list.size()) {
+			final Map<String, SaveObject> built = new HashMap<>(list.size() * 2);
+			for (final Property packet : list) {
+				SaveObject.of(packet).ifPresent(object -> {
+					final String id = object.id();
+					if (id != null) {
+						built.putIfAbsent(id.toLowerCase(Locale.ROOT), object);
+					}
+				});
+			}
+
+			byId = built;
+			indexedList = list;
+			indexedSize = list.size();
+		}
+
+		return byId;
+	}
+
+	private void invalidateIndex () {
+		byId = null;
+		indexedList = null;
+		indexedSize = -1;
 	}
 
 	private Optional<SaveObject> first (final Predicate<SaveObject> wanted) {

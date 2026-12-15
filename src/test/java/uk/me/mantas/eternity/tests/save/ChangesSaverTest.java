@@ -35,8 +35,12 @@ import uk.me.mantas.eternity.handlers.SaveWriteRequestAdapter;
 import uk.me.mantas.eternity.save.ChangesSaver;
 import uk.me.mantas.eternity.save.SaveBackups;
 import uk.me.mantas.eternity.save.SaveInfoXml;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.SharpSerializer;
+import uk.me.mantas.eternity.serializer.TypePair;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
 import uk.me.mantas.eternity.serializer.properties.*;
 import uk.me.mantas.eternity.tests.ExposedClass;
@@ -57,8 +61,6 @@ import java.util.*;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
-import static uk.me.mantas.eternity.EKUtils.findComponent;
-import static uk.me.mantas.eternity.EKUtils.unwrapPacket;
 
 public class ChangesSaverTest extends TestHarness {
 	private static ChangesSaver saver (final JSONObject request) {
@@ -192,54 +194,55 @@ public class ChangesSaverTest extends TestHarness {
 		for (int i = 0; i < objectCount; i++) {
 			final Optional<Property> property = deserializer.deserialize();
 			assertTrue(property.isPresent());
-			final ObjectPersistencePacket packet = unwrapPacket(property.get());
+			final Optional<SaveObject> maybe = SaveObject.of(property.get());
+			if (!maybe.isPresent()) {
+				continue;
+			}
+			final SaveObject packet = maybe.get();
 
-			if (!packet.ObjectID.equals("b1a7e809-0000-0000-0000-000000000000")
-				&& !packet.ObjectID.equals("09517a0d-4fec-407c-a749-a531f3be64e0")
-				&& !packet.ObjectName.equals("Global(Clone)")
-				&& !packet.ObjectName.equals("InGameGlobal(Clone)")) {
+			if (!"b1a7e809-0000-0000-0000-000000000000".equals(packet.id())
+				&& !"09517a0d-4fec-407c-a749-a531f3be64e0".equals(packet.id())
+				&& !"Global(Clone)".equals(packet.name())
+				&& !"InGameGlobal(Clone)".equals(packet.name())) {
 
 				continue;
 			}
 
-			final Optional<ComponentPersistencePacket> stats =
-				findComponent(packet.ComponentPackets, "CharacterStats");
+			final Optional<Component> stats = packet.component("CharacterStats");
 
 			if (stats.isPresent()) {
-				final Map<String, Object> vars = stats.get().Variables;
-
-				if (packet.ObjectID.equals("b1a7e809-0000-0000-0000-000000000000")) {
-					mightUpdated = (int) vars.get("BaseMight") == 30;
+				if ("b1a7e809-0000-0000-0000-000000000000".equals(packet.id())) {
+					mightUpdated = Integer.valueOf(30).equals(stats.get().getInt("BaseMight").orElse(null));
 				}
 
-				if (packet.ObjectID.equals("09517a0d-4fec-407c-a749-a531f3be64e0")) {
-					resolveUpdated = (int) vars.get("BaseResolve") == 50;
-
-					final ComponentPersistencePacket inventory =
-						findComponent(packet.ComponentPackets, "PlayerInventory").get();
-
-					final CurrencyValue currency =
-						(CurrencyValue) inventory.Variables.get("currencyTotalValue");
-
-					currencyUpdated = currency.v == 3.14159f;
+				if ("09517a0d-4fec-407c-a749-a531f3be64e0".equals(packet.id())) {
+					resolveUpdated = Integer.valueOf(50).equals(stats.get().getInt("BaseResolve").orElse(null));
+					currencyUpdated = packet.component("PlayerInventory")
+						.flatMap(inv -> inv.currencyValue("currencyTotalValue"))
+						.map(v -> v == 3.14159f)
+						.orElse(false);
 				}
 			}
 
-			if (packet.ObjectName.equals("Global(Clone)")) {
-				final ComponentPersistencePacket gameState =
-					findComponent(packet.ComponentPackets, "GameState").get();
-				final Map<String, Object> vars = gameState.Variables;
-				difficultyUpdated = vars.get("Difficulty").equals(GameDifficulty.StoryTime);
+			if ("Global(Clone)".equals(packet.name())) {
+				difficultyUpdated = packet.component("GameState")
+					.flatMap(gs -> gs.get("Difficulty"))
+					.map(GameDifficulty.StoryTime::equals)
+					.orElse(false);
 			}
 
-			if (packet.ObjectName.equals("InGameGlobal(Clone)")) {
-				final ComponentPersistencePacket globalVariables =
-					findComponent(packet.ComponentPackets, "GlobalVariables").get();
-				@SuppressWarnings("unchecked")
-				final Hashtable<String, Integer> data =
-					(Hashtable<String, Integer>) globalVariables.Variables.get("m_data");
-				globalVariablesUpdated =
-					data.get("n_Eder_Cipher") == 50 && data.get("b_gramrfel_prisoner") == -1;
+			if ("InGameGlobal(Clone)".equals(packet.name())) {
+				final DictionaryProperty data = packet.component("GlobalVariables")
+					.flatMap(gv -> gv.dictionary("m_data"))
+					.get();
+				final Object ederCipher = data.findEntry("n_Eder_Cipher")
+					.filter(p -> p instanceof SimpleProperty)
+					.map(p -> ((SimpleProperty) p).value).orElse(null);
+				final Object gramrfel = data.findEntry("b_gramrfel_prisoner")
+					.filter(p -> p instanceof SimpleProperty)
+					.map(p -> ((SimpleProperty) p).value).orElse(null);
+				globalVariablesUpdated = Integer.valueOf(50).equals(ederCipher)
+					&& Integer.valueOf(-1).equals(gramrfel);
 			}
 		}
 
@@ -323,16 +326,14 @@ public class ChangesSaverTest extends TestHarness {
 			final Optional<Property> property = deserializer.deserialize();
 			assertTrue(property.isPresent());
 
-			final ObjectPersistencePacket packet = unwrapPacket(property.get());
-			if (!"b1a7e809-0000-0000-0000-000000000000".equals(packet.ObjectID)) {
+			final Optional<SaveObject> maybe = SaveObject.of(property.get());
+			if (!maybe.isPresent() || !"b1a7e809-0000-0000-0000-000000000000".equals(maybe.get().id())) {
 				continue;
 			}
 
-			final Map<String, Object> variables =
-				findComponent(packet.ComponentPackets, "Portrait").get().Variables;
-
-			assertEquals(large, variables.get("m_textureLargePath"));
-			assertEquals(small, variables.get("m_textureSmallPath"));
+			final Component portrait = maybe.get().component("Portrait").get();
+			assertEquals(large, portrait.getString("m_textureLargePath").get());
+			assertEquals(small, portrait.getString("m_textureSmallPath").get());
 			written = true;
 		}
 
@@ -397,20 +398,15 @@ public class ChangesSaverTest extends TestHarness {
 
 		final File written =
 			new File(new File(workingDirectory, "id 0 Encampment.savegame"), "MobileObjects.save");
-		final Map<String, ObjectPersistencePacket> byId = new HashMap<>();
-		for (final Property property : new PacketDeserializer(written).deserialize().get().getPackets()) {
-			final ObjectPersistencePacket packet = unwrapPacket(property);
-			byId.put(packet.ObjectID, packet);
-		}
-
-		final ObjectPersistencePacket elwyn = byId.get("09517a0d-4fec-407c-a749-a531f3be64e0");
-		assertEquals(Boolean.TRUE, findComponent(byId.get(calisca).ComponentPackets, "Health")
-			.get().Variables.get("m_needs_current_values"));
+		final SaveModel writtenModel = SaveModel.of(new PacketDeserializer(written).deserialize().get());
+		final SaveObject elwyn = writtenModel.object("09517a0d-4fec-407c-a749-a531f3be64e0").get();
+		assertEquals(Boolean.TRUE, writtenModel.object(calisca).get().component("Health")
+			.flatMap(h -> h.getBoolean("m_needs_current_values")).get());
 		assertEquals("only the characters the request names"
-			, Boolean.FALSE, findComponent(elwyn.ComponentPackets, "Health")
-				.get().Variables.get("m_needs_current_values"));
-		assertEquals(4, findComponent(elwyn.ComponentPackets, "PlayerInventory")
-			.get().Variables.get("campingSupplies"));
+			, Boolean.FALSE, elwyn.component("Health")
+				.flatMap(h -> h.getBoolean("m_needs_current_values")).get());
+		assertEquals(Integer.valueOf(4), elwyn.component("PlayerInventory")
+			.flatMap(inv -> inv.getInt("campingSupplies")).get());
 	}
 
 	/**
@@ -653,11 +649,9 @@ public class ChangesSaverTest extends TestHarness {
 
 		final File opened = new File(
 			getClass().getResource("/ChangesSaverTest/id 0 Encampment.savegame").toURI());
-		final String player = new PacketDeserializer(new File(opened, "MobileObjects.save"))
-			.deserialize().get().getPackets().stream()
-			.map(property -> unwrapPacket(property))
-			.filter(packet -> packet.ObjectName != null && packet.ObjectName.startsWith("Player_"))
-			.findFirst().get().ObjectID;
+		final String player = SaveModel.of(
+			new PacketDeserializer(new File(opened, "MobileObjects.save")).deserialize().get())
+			.player().get().id();
 
 		final JSONObject request = new JSONObject()
 			.put("savedYet", false)
@@ -731,10 +725,10 @@ public class ChangesSaverTest extends TestHarness {
 		final DictionaryProperty variables, final Map<String, String> updates) throws Exception {
 
 		final Method update = ChangesSaver.class.getDeclaredMethod(
-			"updateVariables", PacketDeserializer.class, DictionaryProperty.class, Map.class);
+			"updateVariables", DictionaryProperty.class, Map.class);
 		update.setAccessible(true);
 		try {
-			update.invoke(null, mock(PacketDeserializer.class), variables, updates);
+			update.invoke(null, variables, updates);
 		} catch (final InvocationTargetException e) {
 			throw (Exception) e.getCause();
 		}
@@ -743,47 +737,37 @@ public class ChangesSaverTest extends TestHarness {
 	@Test
 	public void updateValueTest () {
 		final ExposedClass exposedSaver = expose(ChangesSaver.class);
-		final PacketDeserializer mockDeserializer = mock(PacketDeserializer.class);
-		final SimpleProperty mockSimpleProperty = mock(SimpleProperty.class);
-		final ComplexProperty mockComplexProperty = mock(ComplexProperty.class);
-		final ComplexProperty mockReferencedProperty = mock(ComplexProperty.class);
-		final SimpleProperty mockDateTimeField = mock(SimpleProperty.class);
-		final SimpleProperty mockTimeIntervalField = mock(SimpleProperty.class);
+		final SimpleProperty simpleProperty = new SimpleProperty("IntField", new TypePair(int.class, null));
+		final ComplexProperty complexProperty = new ComplexProperty("DateRef", new TypePair(EternityDateTime.class, null));
+		final ComplexProperty referencedProperty = new ComplexProperty("DateTarget", new TypePair(EternityDateTime.class, null));
+		final SimpleProperty dateTimeField = new SimpleProperty("TotalSeconds", new TypePair(int.class, null));
+		final SimpleProperty timeIntervalField = new SimpleProperty("SerializedSeconds", new TypePair(int.class, null));
 		final Map<Object, Class> argMap = new LinkedHashMap<>();
 
-		when(mockDeserializer.followReference(any(ReferenceTargetProperty.class)))
-			.thenReturn(Optional.of(mockReferencedProperty));
-
-		argMap.put(mockDeserializer, PacketDeserializer.class);
-		argMap.put(mockSimpleProperty, Property.class);
+		simpleProperty.value = 1;
+		simpleProperty.obj = 1;
+		argMap.put(simpleProperty, Property.class);
 		argMap.put("42", String.class);
-		mockSimpleProperty.obj = 1;
 		exposedSaver.call("updateValue", argMap);
-		assertEquals(42, mockSimpleProperty.value);
+		assertEquals(42, simpleProperty.value);
 
 		argMap.clear();
-		argMap.put(mockDeserializer, PacketDeserializer.class);
-		argMap.put(mockComplexProperty, Property.class);
+		complexProperty.reference = new Reference(1);
+		complexProperty.reference.target = referencedProperty;
+		referencedProperty.properties.add(dateTimeField);
+		argMap.put(complexProperty, Property.class);
 		argMap.put("100", String.class);
-		mockComplexProperty.reference = new Reference(1);
-		mockReferencedProperty.obj = new EternityDateTime();
-		mockReferencedProperty.properties = new ArrayList<>();
-		mockReferencedProperty.properties.add(mockDateTimeField);
-		mockDateTimeField.name = "TotalSeconds";
 		exposedSaver.call("updateValue", argMap);
-		assertEquals(100, mockDateTimeField.value);
+		assertEquals(100, dateTimeField.value);
 
 		argMap.clear();
-		argMap.put(mockDeserializer, PacketDeserializer.class);
-		argMap.put(mockComplexProperty, Property.class);
+		final ComplexProperty intervalProperty =
+			new ComplexProperty("Span", new TypePair(EternityTimeInterval.class, null));
+		intervalProperty.properties.add(timeIntervalField);
+		argMap.put(intervalProperty, Property.class);
 		argMap.put("2000", String.class);
-		mockComplexProperty.reference = null;
-		mockComplexProperty.obj = new EternityTimeInterval();
-		mockComplexProperty.properties = new ArrayList<>();
-		mockComplexProperty.properties.add(mockTimeIntervalField);
-		mockTimeIntervalField.name = "SerializedSeconds";
 		exposedSaver.call("updateValue", argMap);
-		assertEquals(2000, mockTimeIntervalField.value);
+		assertEquals(2000, timeIntervalField.value);
 	}
 
 	@Test

@@ -19,13 +19,16 @@
 
 package uk.me.mantas.eternity.save;
 
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -57,6 +60,8 @@ public final class GuidRemap {
 
 	private static final Pattern ID = Pattern.compile(
 		"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+	private static final int STREAM_CHUNK = 64 * 1024;
+	private static final int STREAM_OVERLAP = 64;
 
 	/**
 	 * Which of {@code ids} an area file of the save in {@code saveDirectory}
@@ -96,15 +101,7 @@ public final class GuidRemap {
 		try {
 			Arrays.stream(areas).parallel().forEach(area -> {
 				try {
-					final Matcher found = ID.matcher(new String(
-						Files.readAllBytes(area.toPath()), StandardCharsets.ISO_8859_1));
-
-					while (found.find()) {
-						final String id = found.group().toLowerCase();
-						if (wanted.contains(id)) {
-							held.add(id);
-						}
-					}
+					scanAreaFile(area, wanted, held);
 				} catch (final IOException e) {
 					throw new UncheckedIOException(e);
 				}
@@ -114,6 +111,37 @@ public final class GuidRemap {
 		}
 
 		return held;
+	}
+
+	/**
+	 * Scans an area file in bounded 64 KB overlapping windows so 100+ MB of
+	 * area files never allocate hundreds of megabytes of whole-file strings.
+	 */
+	private static void scanAreaFile (
+		final File area, final Set<String> wanted, final Set<String> held) throws IOException {
+
+		final byte[] buffer = new byte[STREAM_CHUNK + STREAM_OVERLAP];
+		int carry = 0;
+
+		try (final InputStream in = new BufferedInputStream(new FileInputStream(area), STREAM_CHUNK)) {
+			int read;
+			while ((read = in.read(buffer, carry, STREAM_CHUNK)) >= 0) {
+				final int total = carry + read;
+				if (total > 0) {
+					final Matcher found = ID.matcher(
+						new String(buffer, 0, total, StandardCharsets.ISO_8859_1));
+					while (found.find()) {
+						final String id = found.group().toLowerCase(Locale.ROOT);
+						if (wanted.contains(id)) {
+							held.add(id);
+						}
+					}
+
+					carry = Math.min(total, STREAM_OVERLAP);
+					System.arraycopy(buffer, total - carry, buffer, 0, carry);
+				}
+			}
+		}
 	}
 
 	/**

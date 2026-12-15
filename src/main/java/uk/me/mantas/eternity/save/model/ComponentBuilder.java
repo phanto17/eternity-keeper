@@ -47,6 +47,7 @@ public final class ComponentBuilder {
 	private static final String TYPE_STRING = "System.String, mscorlib";
 	private static final String TYPE_BOOL = "System.Boolean, mscorlib";
 	private static final String TYPE_INT = "System.Int32, mscorlib";
+	private static final String TYPE_FLOAT = "System.Single, mscorlib";
 	private static final String TYPE_GUID = "System.Guid, mscorlib";
 	private static final String TYPE_OBJECT = "System.Object, mscorlib";
 	private static final String TYPE_GUID_LIST =
@@ -66,6 +67,10 @@ public final class ComponentBuilder {
 
 	public ComponentBuilder integer (final String name, final int value) {
 		return put(name, value(int.class, TYPE_INT, value));
+	}
+
+	public ComponentBuilder floating (final String name, final float value) {
+		return put(name, value(float.class, TYPE_FLOAT, value));
 	}
 
 	public ComponentBuilder bool (final String name, final boolean value) {
@@ -89,6 +94,11 @@ public final class ComponentBuilder {
 	/** A variable that holds nothing (a null reference). */
 	public ComponentBuilder nothing (final String name) {
 		return put(name, new NullProperty(null));
+	}
+
+	/** A raw property variable (e.g. a nested struct or dictionary). */
+	public ComponentBuilder raw (final String name, final Property value) {
+		return put(name, value);
 	}
 
 	/** An empty {@code List<Guid>}. */

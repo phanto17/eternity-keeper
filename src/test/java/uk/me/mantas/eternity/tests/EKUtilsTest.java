@@ -23,8 +23,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.handlers.GetGameStructures;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
@@ -83,41 +81,6 @@ public class EKUtilsTest {
 		assertFalse(getExtension("noextension").isPresent());
 		assertEquals("ext", getExtension("file.ext").get());
 		assertEquals("ext", getExtension("file.part.ext").get());
-	}
-
-	@Test
-	public void findPropertyTest () {
-		final Property needle = mock(Property.class);
-		final Property needle2 = mock(Property.class);
-		final ObjectPersistencePacket packet = mock(ObjectPersistencePacket.class);
-		final List<Property> haystack = new ArrayList<Property>() {{
-			add(needle);
-			add(needle2);
-		}};
-
-		packet.ObjectName = "FindMe";
-		needle.obj = packet;
-		needle2.obj = packet;
-
-		assertFalse(findProperty(haystack, "404").isPresent());
-		assertSame(needle, findProperty(haystack, "FINDME").get());
-	}
-
-	@Test
-	public void findComponentTest () {
-		final ComponentPersistencePacket needle = mock(ComponentPersistencePacket.class);
-		final ComponentPersistencePacket needle2 = mock(ComponentPersistencePacket.class);
-		final ComponentPersistencePacket[] haystack = new ComponentPersistencePacket[] {
-			null
-			, needle
-			, needle2
-		};
-
-		needle.TypeString = "FindMe";
-		needle2.TypeString = "FindMe";
-
-		assertFalse(findComponent(haystack, "404").isPresent());
-		assertSame(needle, findComponent(haystack, "FINDME").get());
 	}
 
 	// Two side-by-side 2560x1440 monitors, both top-aligned at y=0 — the same

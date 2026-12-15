@@ -31,7 +31,6 @@ import org.mockito.ArgumentCaptor;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.handlers.OpenSavedGame;
 import uk.me.mantas.eternity.handlers.SaveChanges;
 import uk.me.mantas.eternity.save.AbilityManager;
@@ -46,6 +45,7 @@ import uk.me.mantas.eternity.save.Resurrector;
 import uk.me.mantas.eternity.save.SavedGameOpener;
 import uk.me.mantas.eternity.save.StrongholdManager;
 import uk.me.mantas.eternity.save.VendorManager;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.SerializerFormat;
@@ -58,6 +58,7 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
+import java.util.Optional;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -150,8 +151,7 @@ public class ShortReadTest extends TestHarness {
 		final DeserializedPackets read = new PacketDeserializer(file).deserialize().get();
 		final List<Property> packets = new ArrayList<>(read.getPackets());
 		final Property victim = packets.stream()
-			.filter(p -> p.obj instanceof ObjectPersistencePacket
-				&& lost.equals(((ObjectPersistencePacket) p.obj).ObjectName))
+			.filter(p -> SaveObject.of(p).map(o -> lost.equals(o.name())).orElse(false))
 			.findFirst()
 			.orElseThrow(() -> new AssertionError("There is no " + lost + " in " + file));
 
@@ -307,11 +307,12 @@ public class ShortReadTest extends TestHarness {
 		final List<Property> alive = new ArrayList<>();
 
 		for (final Property packet : read.getPackets()) {
-			final ObjectPersistencePacket object = (ObjectPersistencePacket) packet.obj;
-			final boolean hers = (object.ObjectName != null
-					&& object.ObjectName.startsWith(CALISCA_PREFIX)
-					&& !object.ObjectName.endsWith("_stored"))
-				|| (object.Parent != null && object.Parent.startsWith(CALISCA_PREFIX));
+			final Optional<SaveObject> maybe = SaveObject.of(packet);
+			final boolean hers = maybe.isPresent()
+				&& ((maybe.get().name() != null
+						&& maybe.get().name().startsWith(CALISCA_PREFIX)
+						&& !maybe.get().name().endsWith("_stored"))
+					|| (maybe.get().parent() != null && maybe.get().parent().startsWith(CALISCA_PREFIX)));
 
 			if (!hers) {
 				alive.add(packet);

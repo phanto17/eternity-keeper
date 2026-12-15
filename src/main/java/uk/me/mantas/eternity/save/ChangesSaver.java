@@ -283,12 +283,12 @@ public class ChangesSaver {
 
 		final Optional<SaveObject> worldGlobal = save.worldGlobal();
 		if (worldGlobal.isPresent()) {
-			updateGlobal(deserializer, worldGlobal.get(), command.getGlobals().get("Global"));
+			updateGlobal(worldGlobal.get(), command.getGlobals().get("Global"));
 		}
 
 		final Optional<SaveObject> inGameGlobal = save.inGameGlobal();
 		if (inGameGlobal.isPresent()) {
-			updateGlobal(deserializer, inGameGlobal.get(), command.getGlobals().get("InGameGlobal"));
+			updateGlobal(inGameGlobal.get(), command.getGlobals().get("InGameGlobal"));
 		}
 
 		for (final SaveObject object : save.objects()) {
@@ -296,21 +296,21 @@ public class ChangesSaver {
 				object.id() != null ? charactersByGuid.get(object.id()) : null;
 
 			if (character != null) {
-				updateComponent(deserializer, object, "CharacterStats", character.getStats());
+				updateComponent(object, "CharacterStats", character.getStats());
 
 				// A portrait is two plain strings on a different component, so
 				// it rides the same scalar path rather than needing its own
 				// write tier. Absent when the character has no Portrait at all.
 				final Map<String, String> portraitPaths = character.getPortraitPaths();
 				if (!portraitPaths.isEmpty()) {
-					updateComponent(deserializer, object, "Portrait", portraitPaths);
+					updateComponent(object, "Portrait", portraitPaths);
 				}
 
 				// A heal is the game's own flag for a full refill on the first
 				// frame after the load, on the Health component.
 				final Map<String, String> health = character.getHealth();
 				if (!health.isEmpty()) {
-					updateComponent(deserializer, object, "Health", health);
+					updateComponent(object, "Health", health);
 				}
 			}
 		}
@@ -345,7 +345,7 @@ public class ChangesSaver {
 	}
 
 	private static void updateGlobal (
-		final PacketDeserializer deserializer, final SaveObject global,
+		final SaveObject global,
 		final Map<String, Map<String, String>> updates) throws WriteRefusedException {
 		if (updates == null) {
 			return;
@@ -374,17 +374,16 @@ public class ChangesSaver {
 			}
 
 			if ("GlobalVariables".equals(component.get().type())) {
-				updateHashtable(deserializer, variables.get(), entry.getValue());
+				updateHashtable(variables.get(), entry.getValue());
 			} else {
-				updateVariables(deserializer, variables.get(), entry.getValue());
+				updateVariables(variables.get(), entry.getValue());
 			}
 		}
 	}
 
 	/** Writes a set of scalars onto one named component of a game object. */
 	private static void updateComponent (
-		final PacketDeserializer deserializer
-		, final SaveObject object
+		final SaveObject object
 		, final String component
 		, final Map<String, String> updates) throws WriteRefusedException {
 
@@ -398,12 +397,11 @@ public class ChangesSaver {
 			return;
 		}
 
-		updateVariables(deserializer, variables.get(), updates);
+		updateVariables(variables.get(), updates);
 	}
 
 	private static void updateVariables (
-		final PacketDeserializer deserializer
-		, final DictionaryProperty variables
+		final DictionaryProperty variables
 		, final Map<String, String> updates) throws WriteRefusedException {
 
 		for (final Map.Entry<String, String> update : updates.entrySet()) {
@@ -423,7 +421,7 @@ public class ChangesSaver {
 			// A value that is not the type the save holds stops the Save: it
 			// used to be skipped, or for an enum replaced by the first one.
 			try {
-				updateValue(deserializer, savedValue.get(), newValue);
+				updateValue(savedValue.get(), newValue);
 			} catch (final WriteRefusedException refused) {
 				throw new WriteRefusedException(
 					updateKey + ": " + refused.getMessage() + " Nothing was saved.");
@@ -432,8 +430,7 @@ public class ChangesSaver {
 	}
 
 	private static void updateHashtable (
-		final PacketDeserializer deserializer
-		, final DictionaryProperty variables
+		final DictionaryProperty variables
 		, final Map<String, String> updates) throws WriteRefusedException {
 
 		final Optional<DictionaryProperty> data = variables.findEntry("m_data");
@@ -444,31 +441,26 @@ public class ChangesSaver {
 			return;
 		}
 
-		updateVariables(deserializer, data.get(), updates);
+		updateVariables(data.get(), updates);
 	}
 
-	private static void updateValue (
-		final PacketDeserializer deserializer, final Property property, final String val)
+	private static void updateValue (final Property property, final String val)
 		throws WriteRefusedException {
 
-		if (property instanceof SimpleProperty) {
-			final Object typedValue = TypedValue.from(property.obj, val);
-			Property.update(property, typedValue);
-		} else if (property instanceof ComplexProperty) {
-			final ComplexProperty complexProperty = (ComplexProperty) property;
-			if (complexProperty.reference == null) {
-				final Object typedValue = TypedValue.from(property.obj, val);
-				updateComplexProperty((ComplexProperty) property, typedValue);
-			} else {
-				final Optional<Property> referencedProperty =
-					deserializer.followReference(complexProperty);
-				if (referencedProperty.isPresent()) {
-					final Object typedValue = TypedValue.from(referencedProperty.get().obj, val);
-					updateComplexProperty((ComplexProperty) referencedProperty.get(), typedValue);
-				} else {
-					logger.error("ComplexProperty was a reference that could not be followed.%n");
-				}
+		final Property resolved = Property.resolve(property);
+		if (resolved instanceof SimpleProperty) {
+			final SimpleProperty simple = (SimpleProperty) resolved;
+			final Object current = simple.value != null ? simple.value : simple.obj;
+			final Object typedValue = TypedValue.from(current, val);
+			Property.update(simple, typedValue);
+		} else if (resolved instanceof ComplexProperty) {
+			final ComplexProperty complex = (ComplexProperty) resolved;
+			if (complex.reference != null && !complex.reference.isProcessed && complex.reference.target == null) {
+				logger.error("ComplexProperty was a reference that could not be followed.%n");
+				return;
 			}
+			final Object typedValue = TypedValue.fromComplex(complex, val);
+			updateComplexProperty(complex, typedValue);
 		} else {
 			logger.error(
 				"Unable to update a property that is not SimpleProperty or ComplexProperty.%n");
@@ -476,14 +468,15 @@ public class ChangesSaver {
 	}
 
 	private static void updateComplexProperty (final ComplexProperty property, final Object field) {
-		if (property.obj instanceof EternityDateTime) {
+		final Class<?> type = property.type != null ? property.type.type : null;
+		if (type == EternityDateTime.class) {
 			Property.update(property, "TotalSeconds", field);
-		} else if (property.obj instanceof EternityTimeInterval) {
+		} else if (type == EternityTimeInterval.class) {
 			Property.update(property, "SerializedSeconds", field);
 		} else {
 			logger.error(
 				"Tried to update unsupported object of type '%s'.",
-				property.obj.getClass().getSimpleName());
+				type != null ? type.getSimpleName() : "unknown");
 		}
 	}
 

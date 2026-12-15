@@ -23,6 +23,7 @@ import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.game.EternityDateTime;
 import uk.me.mantas.eternity.game.EternityTimeInterval;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
+import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 
@@ -96,6 +97,30 @@ public final class TypedValue {
 
 		throw new WriteRefusedException(
 			"'" + text + "' cannot be written where the save holds a " + typeOf(current) + ".");
+	}
+
+	/**
+	 * Parses {@code text} for a supported scalar-wrapped complex property
+	 * ({@link EternityDateTime} or {@link EternityTimeInterval}) using its
+	 * declared {@link ComplexProperty#type}, without requiring a materialized
+	 * mirror object.
+	 */
+	public static Object fromComplex (final ComplexProperty property, final String text)
+		throws WriteRefusedException {
+
+		final Class<?> type = property != null && property.type != null ? property.type.type : null;
+		if (type == EternityDateTime.class || type == EternityTimeInterval.class) {
+			try {
+				return Integer.parseInt(text.trim());
+			} catch (final IllegalArgumentException e) {
+				throw new WriteRefusedException(
+					"'" + text + "' is not a " + type.getSimpleName() + ".");
+			}
+		}
+
+		final String label = type != null ? type.getSimpleName() : "nothing";
+		throw new WriteRefusedException(
+			"'" + text + "' cannot be written where the save holds a " + label + ".");
 	}
 
 	/**

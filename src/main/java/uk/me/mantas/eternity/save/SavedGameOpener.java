@@ -27,12 +27,22 @@ import org.json.JSONObject;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.game.*;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.game.DatabaseString;
+import uk.me.mantas.eternity.game.EternityDateTime;
+import uk.me.mantas.eternity.game.EternityTimeInterval;
+import uk.me.mantas.eternity.game.StrongholdGuestHireling;
+import uk.me.mantas.eternity.game.StrongholdUpgrade;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.PacketInvariants;
+import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
+import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
+import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
+import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -131,20 +141,18 @@ public class SavedGameOpener {
 		}
 
 		final DeserializedPackets read = deserialize(mobileObjectsFile);
-		final List<Property> allPackets = read.getPackets();
-
-		final List<Property> gameObjects = allPackets.stream()
-				.filter(this::isObjectPersistencePacket)
-				.filter(this::hasObjectName)
+		final SaveModel save = SaveModel.of(read);
+		final List<SaveObject> gameObjects = save.objects().stream()
+				.filter(object -> object.name() != null)
 				.collect(Collectors.toList());
 
 		final float currency = extractCurrency(gameObjects);
 		final Optional<Integer> campingSupplies = extractCampingSupplies(gameObjects);
-		final Map<String, Property> globals = extractGlobals(gameObjects);
-		final Map<String, Property> characters = extractCharacters(gameObjects);
+		final Map<String, SaveObject> globals = extractGlobals(gameObjects);
+		final Map<String, SaveObject> characters = extractCharacters(gameObjects);
 		final List<JSONObject> deadCompanions = extractDeadCompanions(gameObjects, characters);
 		final JSONObject inventory = extractInventory(gameObjects, characters);
-		final JSONObject abilities = extractAbilities(gameObjects, characters);
+		final JSONObject abilities = extractAbilities(save, characters);
 		final JSONArray grimoires = extractGrimoires(gameObjects);
 		final JSONObject validation = validate(read);
 
@@ -156,32 +164,28 @@ public class SavedGameOpener {
 	// death is recorded only as a b_X_Dead global. Surface them as synthetic
 	// list entries so the UI can offer resurrection.
 	private List<JSONObject> extractDeadCompanions (
-		final List<Property> gameObjects, final Map<String, Property> characters) {
+		final List<SaveObject> gameObjects, final Map<String, SaveObject> characters) {
 
 		final List<JSONObject> dead = new ArrayList<>();
-		final Optional<Property> global =
-			findProperty(gameObjects, name -> name.startsWith("InGameGlobal"));
+		final Optional<SaveObject> global = gameObjects.stream()
+			.filter(object -> object.name().startsWith("InGameGlobal"))
+			.findFirst();
 
 		if (!global.isPresent()) {
 			return dead;
 		}
 
-		final Optional<ComponentPersistencePacket> globalVariables =
-			findComponent(unwrapPacket(global.get()).ComponentPackets, "GlobalVariables");
+		final Optional<DictionaryProperty> rawTable = global.get()
+			.component("GlobalVariables")
+			.flatMap(gv -> gv.dictionary("m_data"));
 
-		if (!globalVariables.isPresent()) {
+		if (!rawTable.isPresent()) {
 			return dead;
 		}
 
-		final Object mData = globalVariables.get().Variables.get("m_data");
-		if (!(mData instanceof Hashtable)) {
-			return dead;
-		}
-
-		@SuppressWarnings("unchecked")
-		final Map<String, Object> table = (Map<String, Object>) mData;
+		final Map<String, Object> table = dictionaryValues(rawTable.get());
 		final Set<String> presentNames = characters.values().stream()
-			.map(p -> unwrapPacket(p).ObjectName)
+			.map(SaveObject::name)
 			.filter(Objects::nonNull)
 			.map(String::toLowerCase)
 			.collect(Collectors.toSet());
@@ -189,16 +193,16 @@ public class SavedGameOpener {
 		// Parents referenced by objects whose owner no longer exists — the
 		// only death trace flagless companions (Zahua) leave behind.
 		final Set<String> allNames = new HashSet<>();
-		for (final Property p : gameObjects) {
-			final String name = unwrapPacket(p).ObjectName;
+		for (final SaveObject object : gameObjects) {
+			final String name = object.name();
 			if (name != null) {
 				allNames.add(name);
 			}
 		}
 
 		final Set<String> orphanParents = new HashSet<>();
-		for (final Property p : gameObjects) {
-			final String parent = unwrapPacket(p).Parent;
+		for (final SaveObject object : gameObjects) {
+			final String parent = object.parent();
 			if (parent != null && !allNames.contains(parent)) {
 				orphanParents.add(parent.toLowerCase());
 			}
@@ -241,78 +245,62 @@ public class SavedGameOpener {
 	 * most often) still has the localized name, so prefer that where it exists.
 	 */
 	private String localizedName (
-		final List<Property> gameObjects, final CompanionRegistry.Companion companion) {
+		final List<SaveObject> gameObjects, final CompanionRegistry.Companion companion) {
 
 		final String prefix = companion.objectNamePrefix.toLowerCase();
-		for (final Property property : gameObjects) {
-			final ObjectPersistencePacket packet = unwrapPacket(property);
-			if (packet.ObjectName == null
-				|| !packet.ObjectName.toLowerCase().startsWith(prefix)
-				|| packet.ComponentPackets == null) {
-
+		for (final SaveObject object : gameObjects) {
+			if (object.name() == null || !object.name().toLowerCase().startsWith(prefix)) {
 				continue;
 			}
 
-			final Optional<ComponentPersistencePacket> stats =
-				findComponent(packet.ComponentPackets, "CharacterStats");
+			final Optional<String> override = object.component("CharacterStats")
+				.flatMap(stats -> stats.get("OverrideName"))
+				.map(value -> value.toString().trim())
+				.filter(value -> !value.isEmpty());
 
-			if (!stats.isPresent()) {
-				continue;
-			}
-
-			final Object name = stats.get().Variables.get("OverrideName");
-			if (name != null && !name.toString().trim().isEmpty()) {
-				return name.toString().trim();
+			if (override.isPresent()) {
+				return override.get();
 			}
 		}
 
 		return CompanionRegistry.displayName(companion);
 	}
 
-	private boolean isObjectPersistencePacket(final Property property) {
-		return property.obj instanceof ObjectPersistencePacket;
-	}
+	private float extractCurrency (final List<SaveObject> gameObjects) {
+		final Optional<SaveObject> player = gameObjects.stream()
+			.filter(object -> object.name() != null
+				&& object.name().toLowerCase().startsWith("player_"))
+			.findFirst();
 
-	private boolean hasObjectName(final Property property) {
-		final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-		return packet.ObjectName != null;
-	}
-
-	private float extractCurrency(final List<Property> gameObjects) {
-		final Optional<Property> playerProperty = findProperty(gameObjects,
-				objectName -> objectName.toLowerCase().startsWith("player_"));
-
-		if (!playerProperty.isPresent()) {
+		if (!player.isPresent()) {
 			logger.error("Unable to find player mobile object.%n");
 			return 0f;
 		}
 
-		final ObjectPersistencePacket playerPacket = unwrapPacket(playerProperty.get());
-		final Optional<ComponentPersistencePacket> inventoryComponent = findComponent(playerPacket.ComponentPackets,
-				"PlayerInventory");
-
+		final Optional<Component> inventoryComponent = player.get().component("PlayerInventory");
 		if (!inventoryComponent.isPresent()) {
 			logger.error("Unable to find PlayerInventory component.");
 			return 0f;
 		}
 
-		final Object currencyValue = inventoryComponent.get().Variables.get("currencyTotalValue");
-		if (currencyValue == null) {
+		final Optional<Float> currencyValue = inventoryComponent.get().currencyValue("currencyTotalValue");
+		if (!currencyValue.isPresent()) {
 			logger.error("Unable to find currencyTotalValue in PlayerInventory component.");
 			return 0f;
 		}
 
-		return ((CurrencyValue) currencyValue).v;
+		return currencyValue.get();
 	}
 
 	// One number on the player's inventory. The game clamps it to what the
 	// difficulty allows only when it changes, so it is shipped as it stands.
-	private Optional<Integer> extractCampingSupplies(final List<Property> gameObjects) {
-		return findProperty(gameObjects, objectName -> objectName.toLowerCase().startsWith("player_"))
-				.flatMap(player -> findComponent(unwrapPacket(player).ComponentPackets, "PlayerInventory"))
-				.map(inventory -> inventory.Variables.get("campingSupplies"))
-				.filter(value -> value instanceof Integer)
-				.map(value -> (Integer) value);
+	private Optional<Integer> extractCampingSupplies (final List<SaveObject> gameObjects) {
+		return gameObjects.stream()
+			.filter(object -> object.name() != null
+				&& object.name().toLowerCase().startsWith("player_"))
+			.findFirst()
+			.flatMap(player -> player.component("PlayerInventory"))
+			.flatMap(inventory -> inventory.getInt("campingSupplies"));
 	}
 
 	// Every party member carries their OWN 16-slot pack — the player's is a
@@ -326,7 +314,7 @@ public class SavedGameOpener {
 	// SerializedItemList, which is also the ObjectID of the item's own
 	// standalone packet elsewhere in the save.
 	private JSONObject extractInventory (
-		final List<Property> gameObjects, final Map<String, Property> characters) {
+		final List<SaveObject> gameObjects, final Map<String, SaveObject> characters) {
 
 		final JSONObject inventory = new JSONObject();
 		final JSONArray charactersJson = new JSONArray();
@@ -337,40 +325,40 @@ public class SavedGameOpener {
 		// name with a "(Clone)" suffix.
 		final Map<String, String> itemNamesByID = new HashMap<>();
 		soulboundTo.clear();
-		for (final Property property : gameObjects) {
-			final ObjectPersistencePacket packet = unwrapPacket(property);
-			if (packet.ObjectID != null && packet.ObjectName != null) {
-				itemNamesByID.put(packet.ObjectID.toLowerCase(), packet.ObjectName);
+		for (final SaveObject object : gameObjects) {
+			final String id = object.id();
+			if (id != null && object.name() != null) {
+				itemNamesByID.put(id.toLowerCase(), object.name());
 			}
 
 			// Equippable.WhyCantEquip refuses an item soulbound to someone
 			// else, and the binding lives on the item's own packet.
-			if (packet.ObjectID != null && packet.ComponentPackets != null) {
-				findComponent(packet.ComponentPackets, "EquipmentSoulbind")
-					.map(c -> c.Variables.get("BoundGuid"))
+			if (id != null) {
+				object.component("EquipmentSoulbind")
+					.flatMap(c -> c.get("BoundGuid"))
 					.map(Object::toString)
 					.filter(guid -> !EquipmentSlots.isEmptyGuid(guid))
-					.ifPresent(guid -> soulboundTo.put(packet.ObjectID.toLowerCase(), guid));
+					.ifPresent(guid -> soulboundTo.put(id.toLowerCase(), guid));
 			}
 		}
 
 		inventory.put("characters", charactersJson);
 		inventory.put("icons", icons);
 
-		for (final Entry<String, Property> entry : characters.entrySet()) {
-			final ObjectPersistencePacket packet = unwrapPacket(entry.getValue());
+		for (final Entry<String, SaveObject> entry : characters.entrySet()) {
+			final SaveObject object = entry.getValue();
 			final boolean isPlayer =
-				packet.ObjectName.toLowerCase().startsWith("player_");
+				object.name().toLowerCase().startsWith("player_");
 			final String packComponent = isPlayer ? "PlayerInventory" : "Inventory";
 
 			// Stored/roster characters carry no inventory components at all.
-			if (!findComponent(packet.ComponentPackets, packComponent).isPresent()) {
+			if (!object.component(packComponent).isPresent()) {
 				continue;
 			}
 
 			final JSONObject characterJson = new JSONObject();
 			characterJson.put("guid", entry.getKey());
-			characterJson.put("objectName", packet.ObjectName);
+			characterJson.put("objectName", object.name());
 			characterJson.put("packComponent", packComponent);
 			characterJson.put("isPlayer", isPlayer);
 
@@ -378,8 +366,8 @@ public class SavedGameOpener {
 			// race and class — Equipment.HasEquipmentSlot gates the grimoire on
 			// being a wizard, the head slot on not being godlike, and the pet
 			// slot on being the player.
-			final String characterClass = characterStat(packet, "CharacterClass");
-			final String characterRace = characterStat(packet, "CharacterRace");
+			final String characterClass = characterStat(object, "CharacterClass");
+			final String characterRace = characterStat(object, "CharacterRace");
 			characterJson.put("characterClass", characterClass);
 			characterJson.put("characterRace", characterRace);
 
@@ -404,20 +392,20 @@ public class SavedGameOpener {
 			// unlock through talents (CharacterStats.MaxWeaponSets is
 			// 2 + BonusWeaponSets), so the editor greys out the rest.
 			characterJson.put("maxWeaponSets",
-				EquipmentSlots.BASE_WEAPON_SETS + intStat(packet, "BonusWeaponSets"));
+				EquipmentSlots.BASE_WEAPON_SETS + intStat(object, "BonusWeaponSets"));
 			characterJson.put("pack",
-				inventoryComponentToJSON(packet, packComponent, itemNamesByID, icons));
+				inventoryComponentToJSON(object, packComponent, itemNamesByID, icons));
 			characterJson.put(
 				"quickbar"
 				, inventoryComponentToJSON(
-					packet, "QuickbarInventory", itemNamesByID, icons));
-			characterJson.put("equipment", equipmentToJSON(packet, itemNamesByID, icons));
+					object, "QuickbarInventory", itemNamesByID, icons));
+			characterJson.put("equipment", equipmentToJSON(object, itemNamesByID, icons));
 
 			if (isPlayer) {
 				inventory.put(
 					"stash"
 					, inventoryComponentToJSON(
-						packet, "StashInventory", itemNamesByID, icons));
+						object, "StashInventory", itemNamesByID, icons));
 			}
 
 			charactersJson.put(characterJson);
@@ -434,55 +422,55 @@ public class SavedGameOpener {
 	// they are only prefab names in CharacterStats.m_serializedTalents, with
 	// the abilities they grant existing as separate objects alongside.
 	private JSONObject extractAbilities (
-		final List<Property> gameObjects, final Map<String, Property> characters) {
+		final SaveModel save, final Map<String, SaveObject> characters) {
 
 		final JSONObject abilities = new JSONObject();
 		final JSONArray charactersJson = new JSONArray();
 		final AbilityCatalog catalog = AbilityCatalog.getInstance();
+		final Map<String, Map<String, SaveObject>> ownedByParent =
+			AbilityManager.abilitiesByOwner(save);
 
 		abilities.put("characters", charactersJson);
 		abilities.put("catalogued", catalog.size());
 
-		for (final Entry<String, Property> entry : characters.entrySet()) {
-			final ObjectPersistencePacket packet = unwrapPacket(entry.getValue());
-			if (packet.ComponentPackets == null) {
-				continue;
-			}
+		for (final Entry<String, SaveObject> entry : characters.entrySet()) {
+			final SaveObject object = entry.getValue();
 
 			// Stored/roster duplicates carry no stats to speak of.
-			if (!findComponent(packet.ComponentPackets, "CharacterStats").isPresent()) {
+			if (!object.component("CharacterStats").isPresent()) {
 				continue;
 			}
 
 			final JSONObject characterJson = new JSONObject();
 			characterJson.put("guid", entry.getKey());
-			characterJson.put("objectName", packet.ObjectName);
+			characterJson.put("objectName", object.name());
 
-			final String characterClass = characterStat(packet, "CharacterClass");
+			final String characterClass = characterStat(object, "CharacterClass");
 			characterJson.put("characterClass", characterClass);
-			characterJson.put("characterSubrace", characterStat(packet, "CharacterSubrace"));
-			characterJson.put("level", intStat(packet, "Level"));
+			characterJson.put("characterSubrace", characterStat(object, "CharacterSubrace"));
+			characterJson.put("level", intStat(object, "Level"));
 
 			// A handful of abilities are the Watcher's alone, and the racial
 			// table is gated on subrace, so both have to reach the browser.
 			characterJson.put("isPlayer"
-				, packet.ObjectName != null
-					&& packet.ObjectName.toLowerCase().startsWith("player_"));
+				, object.name() != null
+					&& object.name().toLowerCase().startsWith("player_"));
 
 			final JSONArray owned = new JSONArray();
-			for (final Entry<String, ObjectPersistencePacket> ability
-				: AbilityManager.abilitiesOf(gameObjects, packet.ObjectName).entrySet()) {
-
+			final Map<String, SaveObject> charAbilities = object.name() == null
+				? Collections.emptyMap()
+				: ownedByParent.getOrDefault(object.name(), Collections.emptyMap());
+			for (final Entry<String, SaveObject> ability : charAbilities.entrySet()) {
 				owned.put(abilityToJSON(ability.getKey(), ability.getValue()));
 			}
 
 			characterJson.put("abilities", owned);
-			characterJson.put("talents", talentsToJSON(packet));
+			characterJson.put("talents", talentsToJSON(object));
 
 			// Which options this character may be offered, straight out of the
 			// game's own AbilityProgressionTable rather than guessed at.
 			characterJson.put(
-				"progressionTable", progressionTableFor(packet, characterClass));
+				"progressionTable", progressionTableFor(object, characterClass));
 
 			charactersJson.put(characterJson);
 		}
@@ -506,45 +494,32 @@ public class SavedGameOpener {
 	 * <p>Display name and icon are deliberately not repeated here: the item is
 	 * already in the inventory payload with both, keyed by this same GUID.
 	 */
-	private JSONArray extractGrimoires (final List<Property> gameObjects) {
+	private JSONArray extractGrimoires (final List<SaveObject> gameObjects) {
 		final JSONArray grimoires = new JSONArray();
 		final AbilityCatalog catalog = AbilityCatalog.getInstance();
 
-		for (final Property property : gameObjects) {
-			final ObjectPersistencePacket packet = unwrapPacket(property);
-			if (packet == null || packet.ComponentPackets == null) {
-				continue;
-			}
-
-			final Optional<ComponentPersistencePacket> component =
-				findComponent(packet.ComponentPackets, "Grimoire");
-
+		for (final SaveObject object : gameObjects) {
+			final Optional<Component> component = object.component("Grimoire");
 			if (!component.isPresent()) {
 				continue;
 			}
 
 			final JSONObject grimoire = new JSONObject();
-			grimoire.put("guid", packet.ObjectID);
-			grimoire.put("prefab", packet.ObjectName == null
-				? "" : packet.ObjectName.replace("(Clone)", "").trim());
+			grimoire.put("guid", object.id());
+			grimoire.put("prefab", object.name() == null
+				? "" : object.name().replace("(Clone)", "").trim());
 
 			// The ObjectName of whoever carries it, which is how the save
 			// records ownership for every item.
-			grimoire.put("holder", packet.Parent == null ? "" : packet.Parent);
+			grimoire.put("holder", object.parent() == null ? "" : object.parent());
 
 			final JSONArray spells = new JSONArray();
-			final Object names = component.get().Variables.get("SerializedSpellNames");
-			if (names instanceof CSharpCollection) {
-				final Iterator iterator = ((CSharpCollection) names).iterator();
-				while (iterator.hasNext()) {
-					final Object name = iterator.next();
-					if (name == null) {
-						continue;
+			component.get().valueList("SerializedSpellNames")
+				.ifPresent(list -> {
+					for (final String name : list.strings()) {
+						spells.put(spellToJSON(catalog, name));
 					}
-
-					spells.put(spellToJSON(catalog, String.valueOf(name)));
-				}
-			}
+				});
 
 			grimoire.put("spells", spells);
 			grimoires.put(grimoire);
@@ -579,26 +554,27 @@ public class SavedGameOpener {
 	}
 
 	private JSONObject abilityToJSON (
-		final String guid, final ObjectPersistencePacket packet) {
+		final String guid, final SaveObject object) {
 
 		final JSONObject json = new JSONObject();
-		final String prefab = packet.ObjectName == null
-			? "" : packet.ObjectName.replace("(Clone)", "").trim();
+		final String prefab = object.name() == null
+			? "" : object.name().replace("(Clone)", "").trim();
 
 		json.put("guid", guid);
 		json.put("prefab", prefab);
 
 		// EffectType is what the object was instantiated as, which is how the
 		// game itself tells a talent's ability apart from a class ability.
-		for (final ComponentPersistencePacket component : packet.ComponentPackets) {
-			if (component == null || component.Variables == null
-				|| !component.Variables.containsKey("EffectType")) {
-
+		for (final Component component : object.components()) {
+			final Optional<Property> effectProp = component.variable("EffectType");
+			if (!effectProp.isPresent()) {
 				continue;
 			}
 
-			json.put("component", component.TypeString == null ? "" : component.TypeString);
-			final Object effect = component.Variables.get("EffectType");
+			json.put("component", component.type() == null ? "" : component.type());
+			final Object effect = effectProp.get() instanceof SimpleProperty
+				? ((SimpleProperty) effectProp.get()).value
+				: null;
 			json.put("effect", effect == null ? "" : effect.toString());
 			break;
 		}
@@ -607,33 +583,18 @@ public class SavedGameOpener {
 		return json;
 	}
 
-	private JSONArray talentsToJSON (final ObjectPersistencePacket packet) {
-
+	private JSONArray talentsToJSON (final SaveObject object) {
 		final JSONArray talents = new JSONArray();
-		final Optional<ComponentPersistencePacket> stats =
-			findComponent(packet.ComponentPackets, "CharacterStats");
-
-		if (!stats.isPresent()) {
-			return talents;
-		}
-
-		final Object list = stats.get().Variables.get("m_serializedTalents");
-		if (!(list instanceof CSharpCollection)) {
-			return talents;
-		}
-
-		final Iterator<?> iterator = ((CSharpCollection) list).iterator();
-		while (iterator.hasNext()) {
-			final Object prefab = iterator.next();
-			if (prefab == null) {
-				continue;
-			}
-
-			final JSONObject json = new JSONObject();
-			json.put("prefab", prefab.toString());
-			decorateWithAbilityCatalog(json, prefab.toString());
-			talents.put(json);
-		}
+		object.component("CharacterStats")
+			.flatMap(stats -> stats.valueList("m_serializedTalents"))
+			.ifPresent(list -> {
+				for (final String prefab : list.strings()) {
+					final JSONObject json = new JSONObject();
+					json.put("prefab", prefab);
+					decorateWithAbilityCatalog(json, prefab);
+					talents.put(json);
+				}
+			});
 
 		return talents;
 	}
@@ -646,9 +607,9 @@ public class SavedGameOpener {
 	 * registry does the translating rather than the object name.
 	 */
 	private String progressionTableFor (
-		final ObjectPersistencePacket packet, final String characterClass) {
+		final SaveObject object, final String characterClass) {
 
-		final String name = packet.ObjectName == null ? "" : packet.ObjectName;
+		final String name = object.name() == null ? "" : object.name();
 		if (!name.startsWith("Companion_")) {
 			return "";
 		}
@@ -741,27 +702,21 @@ public class SavedGameOpener {
 		return prefab.replace('_', ' ').trim();
 	}
 
-	private static int intStat (
-		final ObjectPersistencePacket packet, final String variable) {
-
-		return findComponent(packet.ComponentPackets, "CharacterStats")
-			.map(stats -> stats.Variables.get(variable))
-			.filter(value -> value instanceof Integer)
-			.map(value -> (Integer) value)
+	private static int intStat (final SaveObject object, final String variable) {
+		return object.component("CharacterStats")
+			.flatMap(stats -> stats.getInt(variable))
 			.orElse(0);
 	}
 
-	private static String characterStat (
-		final ObjectPersistencePacket packet, final String variable) {
-
-		return findComponent(packet.ComponentPackets, "CharacterStats")
-			.map(stats -> stats.Variables.get(variable))
+	private static String characterStat (final SaveObject object, final String variable) {
+		return object.component("CharacterStats")
+			.flatMap(stats -> stats.get(variable))
 			.map(Object::toString)
 			.orElse("");
 	}
 
 	private JSONObject equipmentToJSON (
-		final ObjectPersistencePacket packet
+		final SaveObject object
 		, final Map<String, String> itemNamesByID
 		, final JSONObject icons) {
 
@@ -772,15 +727,13 @@ public class SavedGameOpener {
 		json.put("weaponSets", weaponSets);
 		json.put("selectedSet", 0);
 
-		final Optional<ComponentPersistencePacket> equipment =
-			findComponent(packet.ComponentPackets, "Equipment");
-
+		final Optional<Component> equipment = object.component("Equipment");
 		if (!equipment.isPresent()) {
 			return json;
 		}
 
-		final List<String> equipped =
-			guidList(equipment.get().Variables.get("EquipmentSetSerialized"));
+		final List<String> equipped = guidStrings(
+			equipment.get().collection("EquipmentSetSerialized").orElse(null));
 
 		for (int i = 0; i < EquipmentSlots.COUNT; i++) {
 			final JSONObject slot = new JSONObject();
@@ -795,8 +748,8 @@ public class SavedGameOpener {
 		}
 
 		// WeaponSetsSerialized is a flat list of primary/secondary pairs.
-		final List<String> weapons =
-			guidList(equipment.get().Variables.get("WeaponSetsSerialized"));
+		final List<String> weapons = guidStrings(
+			equipment.get().collection("WeaponSetsSerialized").orElse(null));
 
 		for (int i = 0; i + 1 < weapons.size(); i += 2) {
 			final JSONObject set = new JSONObject();
@@ -806,10 +759,8 @@ public class SavedGameOpener {
 			weaponSets.put(set);
 		}
 
-		final Object selected = equipment.get().Variables.get("SelectedWeaponSetSerialized");
-		if (selected instanceof Integer) {
-			json.put("selectedSet", selected);
-		}
+		equipment.get().getInt("SelectedWeaponSetSerialized")
+			.ifPresent(selected -> json.put("selectedSet", selected));
 
 		return json;
 	}
@@ -840,23 +791,22 @@ public class SavedGameOpener {
 		return json;
 	}
 
-	static List<String> guidList (final Object value) {
+	static List<String> guidStrings (final CollectionProperty list) {
 		final List<String> guids = new ArrayList<>();
-		if (!(value instanceof CSharpCollection)) {
+		if (list == null) {
 			return guids;
 		}
 
-		final Iterator iterator = ((CSharpCollection) value).iterator();
-		while (iterator.hasNext()) {
-			final Object guid = iterator.next();
-			guids.add(guid == null ? "" : guid.toString());
+		for (final Property item : list.items) {
+			final Object value = item instanceof SimpleProperty ? ((SimpleProperty) item).value : null;
+			guids.add(value == null ? "" : value.toString());
 		}
 
 		return guids;
 	}
 
 	private JSONObject inventoryComponentToJSON (
-		final ObjectPersistencePacket ownerPacket
+		final SaveObject ownerObject
 		, final String component
 		, final Map<String, String> itemNamesByID
 		, final JSONObject icons) {
@@ -867,52 +817,60 @@ public class SavedGameOpener {
 		json.put("items", items);
 		json.put("maxItems", 0);
 
-		final Optional<ComponentPersistencePacket> inventoryComponent =
-			findComponent(ownerPacket.ComponentPackets, component);
-
+		final Optional<Component> inventoryComponent = ownerObject.component(component);
 		if (!inventoryComponent.isPresent()) {
 			return json;
 		}
 
-		final Object maxItems = inventoryComponent.get().Variables.get("MaxItems");
-		if (maxItems instanceof Integer) {
-			json.put("maxItems", maxItems);
-		}
+		inventoryComponent.get().getInt("MaxItems")
+			.ifPresent(max -> json.put("maxItems", max));
 
-		final Object itemList = inventoryComponent.get().Variables.get("ItemList");
-		final Object serializedItemList =
-			inventoryComponent.get().Variables.get("SerializedItemList");
+		final Optional<CollectionProperty> itemList = inventoryComponent.get().collection("ItemList");
+		final Optional<CollectionProperty> serializedItemList =
+			inventoryComponent.get().collection("SerializedItemList");
 
-		if (!(itemList instanceof CSharpCollection) || !(serializedItemList instanceof CSharpCollection)) {
+		if (!itemList.isPresent() || !serializedItemList.isPresent()) {
 			logger.error("%s has no ItemList/SerializedItemList.%n", component);
 			return json;
 		}
 
-		final Iterator itemIterator = ((CSharpCollection) itemList).iterator();
-		final Iterator guidIterator = ((CSharpCollection) serializedItemList).iterator();
-		while (itemIterator.hasNext() && guidIterator.hasNext()) {
-			final Object item = itemIterator.next();
-			final Object guid = guidIterator.next();
-			if (!(item instanceof InventoryItem)) continue;
+		final List<Property> rawItems = itemList.get().items;
+		final List<Property> rawGuids = serializedItemList.get().items;
+		final int count = Math.min(rawItems.size(), rawGuids.size());
 
-			final InventoryItem inventoryItem = (InventoryItem) item;
+		for (int i = 0; i < count; i++) {
+			final Property resolved = Property.resolve(rawItems.get(i));
+			if (!(resolved instanceof ComplexProperty)) {
+				continue;
+			}
+
+			final ComplexProperty entry = (ComplexProperty) resolved;
+			final Property guidProp = rawGuids.get(i);
+			final Object rawGuid = guidProp instanceof SimpleProperty
+				? ((SimpleProperty) guidProp).value
+				: null;
+			final String guid = String.valueOf(rawGuid);
 
 			// Some entries — quick-bar slots especially — carry no BaseItem at
 			// all; the game identifies them purely through the GUIDLink in
 			// SerializedItemList. Fall back to the item's own packet, whose
 			// ObjectName is the prefab name plus a "(Clone)" suffix.
-			String baseItem = inventoryItem.BaseItem;
+			String baseItem = stringField(entry, "BaseItem");
 			if (baseItem == null || baseItem.isEmpty()) {
-				final String objectName = itemNamesByID.get(guid.toString().toLowerCase());
+				final String objectName = itemNamesByID.get(guid.toLowerCase());
 				baseItem = objectName == null
 					? "" : objectName.replace("(Clone)", "").trim();
 			}
 
+			final int stackSize = exactIntField(entry, "StackSize")
+				.orElseGet(() -> exactIntField(entry, "stackSize").orElse(1));
+			final int uiSlot = exactIntField(entry, "uiSlot").orElse(0);
+
 			final JSONObject itemJson = new JSONObject();
-			itemJson.put("guid", guid.toString());
+			itemJson.put("guid", guid);
 			itemJson.put("baseItem", baseItem);
-			itemJson.put("stackSize", inventoryItem.StackSize);
-			itemJson.put("uiSlot", inventoryItem.uiSlot);
+			itemJson.put("stackSize", stackSize);
+			itemJson.put("uiSlot", uiSlot);
 			decorateWithCatalog(itemJson, baseItem, icons);
 			items.put(itemJson);
 		}
@@ -1001,54 +959,36 @@ public class SavedGameOpener {
 		return withoutExtension.replace('_', ' ').trim();
 	}
 
-	private static JSONObject globalsToJSON(final Property globalProperty) {
-		final ObjectPersistencePacket global = unwrapPacket(globalProperty);
+	private static JSONObject globalsToJSON (final SaveObject global) {
 		final JSONObject json = new JSONObject();
 
 		for (final String usefulGlobal : Environment.getInstance().config().usefulGlobals()) {
-			final Optional<ComponentPersistencePacket> packet = findComponent(global.ComponentPackets, usefulGlobal);
+			final Optional<Component> component = global.component(usefulGlobal);
 
-			if (usefulGlobal.equals("GlobalVariables") && packet.isPresent()) {
-				// TODO: deal with hashtables more generically.
-				final Object rawData = packet.get().Variables.get("m_data");
-				if (rawData instanceof Hashtable) {
-					@SuppressWarnings("unchecked")
-					final Map<String, JSONObject> data = ((Hashtable<String, Object>) rawData)
-							.entrySet().stream()
-							.filter(entry -> entry.getValue() != null)
-							.filter(entry -> isSupportedType(entry.getValue()))
-							.map(entry -> new SimpleEntry<>(entry.getKey(), recordType(entry.getValue())))
-							.collect(Collectors.toMap(Entry::getKey, Entry::getValue));
-					json.put("GlobalVariables", data);
-				}
+			if (usefulGlobal.equals("GlobalVariables") && component.isPresent()) {
+				component.get().dictionary("m_data").ifPresent(dict ->
+					json.put("GlobalVariables", dictionaryScalars(dict)));
 				continue;
 			}
 
-			if (packet.isPresent()) {
-				final Map<String, JSONObject> variables = packet.get().Variables.entrySet().stream()
-						.filter(entry -> entry.getValue() != null)
-						.filter(entry -> isSupportedType(entry.getValue()))
-						.map(entry -> new SimpleEntry<>(entry.getKey(), recordType(entry.getValue())))
-						.collect(Collectors.toMap(Entry::getKey, Entry::getValue));
-
-				json.put(usefulGlobal, variables);
+			if (component.isPresent()) {
+				json.put(usefulGlobal, componentScalars(component.get()));
 			}
 		}
 
 		return json;
 	}
 
-	private Optional<JSONObject> charactersToJSON(final Entry<String, Property> entry) {
+	private Optional<JSONObject> charactersToJSON (final Entry<String, SaveObject> entry) {
 		final JSONObject jsonObject = new JSONObject();
 		jsonObject.put("GUID", entry.getKey());
 
-		final Property property = entry.getValue();
-		final ObjectPersistencePacket packet = unwrapPacket(property);
-		final boolean isCompanion = detectCompanion(packet);
-		final boolean isDead = detectDead(packet);
-		String name = extractName(packet);
+		final SaveObject object = entry.getValue();
+		final boolean isCompanion = detectCompanion(object);
+		final boolean isDead = detectDead(object);
+		String name = extractName(object);
 
-		final Optional<Map<String, JSONObject>> stats = extractCharacterStats(packet);
+		final Optional<Map<String, JSONObject>> stats = extractCharacterStats(object);
 		if (!stats.isPresent()) {
 			// This is a stored character that is not presently in the party.
 			return Optional.empty();
@@ -1062,25 +1002,25 @@ public class SavedGameOpener {
 			// Keep the save's OverrideName empty; it lets the game choose its own
 			// language on load. The editor resolves the official display name
 			// independently from the selected game-language table.
-			name = CompanionRegistry.displayNameFor(packet.ObjectName, "").orElse(name);
+			name = CompanionRegistry.displayNameFor(object.name(), "").orElse(name);
 		}
 
 		jsonObject.put("isCompanion", isCompanion);
-		jsonObject.put("isMainCharacter", packet.ObjectName.toLowerCase().startsWith("player_"));
+		jsonObject.put("isMainCharacter", object.name().toLowerCase().startsWith("player_"));
 		jsonObject.put("isDead", isDead);
-		jsonObject.put("inParty", detectInParty(packet));
-		jsonObject.put("slot", extractPartySlot(packet));
-		jsonObject.put("level", extractLevel(packet));
-		jsonObject.put("className", extractClassName(packet));
+		jsonObject.put("inParty", detectInParty(object));
+		jsonObject.put("slot", extractPartySlot(object));
+		jsonObject.put("level", extractLevel(object));
+		jsonObject.put("className", extractClassName(object));
 		jsonObject.put("name", name);
-		jsonObject.put("portrait", extractPortrait(packet, isCompanion));
+		jsonObject.put("portrait", extractPortrait(object, isCompanion));
 		jsonObject.put("stats", stats.get());
 
 		// The picture alone cannot say which portrait is in use. The save's own
 		// two strings can, and they are what an edit writes back -- shipped in
 		// the same {type, value} shape as stats so ChangesSaver's existing
 		// scalar path handles them without a special case.
-		extractComponentScalars(packet, "Portrait")
+		extractComponentScalars(object, "Portrait")
 			.ifPresent(paths -> jsonObject.put("portraitPaths", paths));
 
 		// Healing is the game's own flag rather than a number worked out here:
@@ -1089,7 +1029,7 @@ public class SavedGameOpener {
 		// whatever is active. Only the flag travels, since Save writes back
 		// whatever it is sent and the rest of Health is the game's. A save from
 		// before the flag existed has none to set.
-		extractComponentScalars(packet, "Health")
+		extractComponentScalars(object, "Health")
 			.map(scalars -> scalars.get(FULL_HEALTH_ON_LOAD))
 			.ifPresent(flag ->
 				jsonObject.put("health", new JSONObject().put(FULL_HEALTH_ON_LOAD, flag)));
@@ -1136,8 +1076,8 @@ public class SavedGameOpener {
 
 	private JSONObject buildJSON(
 			final float currency, final Optional<Integer> campingSupplies,
-			final Map<String, Property> globals,
-			final Map<String, Property> characters, final List<JSONObject> deadCompanions,
+			final Map<String, SaveObject> globals,
+			final Map<String, SaveObject> characters, final List<JSONObject> deadCompanions,
 			final JSONObject inventory, final JSONObject abilities,
 			final JSONArray grimoires, final JSONObject validation) {
 
@@ -1179,7 +1119,7 @@ public class SavedGameOpener {
 	// catalog rides along with them -- the display name, price, prerequisite
 	// and the Prestige/Security each one is worth all live in the game's own
 	// asset rather than in the save.
-	private JSONObject extractStronghold (final Map<String, Property> globals) {
+	private JSONObject extractStronghold (final Map<String, SaveObject> globals) {
 		final JSONObject json = new JSONObject();
 		final StrongholdCatalog catalog = StrongholdCatalog.getInstance();
 
@@ -1221,35 +1161,29 @@ public class SavedGameOpener {
 
 		json.put("catalog", catalogJson);
 
-		final Optional<ComponentPersistencePacket> stronghold =
+		final Optional<Component> stronghold =
 			Optional.ofNullable(globals.get("InGameGlobal"))
-				.map(property -> unwrapPacket(property))
-				.flatMap(packet -> findComponent(packet.ComponentPackets, "Stronghold"));
+				.flatMap(global -> global.component("Stronghold"));
 
 		if (!stronghold.isPresent()) {
 			return json;
 		}
 
-		final Map<String, Object> variables = stronghold.get().Variables;
-		json.put("activated",
-			Boolean.TRUE.equals(variables.get("SerializedIsActivated")));
+		final Component sh = stronghold.get();
+		json.put("activated", sh.getBoolean("SerializedIsActivated").orElse(false));
 
 		for (final String scalar : STRONGHOLD_SCALARS) {
-			final Object value = variables.get(scalar);
-			if (value instanceof Integer) {
-				json.put(scalar.toLowerCase(), value);
-			}
+			sh.getInt(scalar).ifPresent(value -> json.put(scalar.toLowerCase(), value));
 		}
 
-		json.put("erlTax", Boolean.TRUE.equals(variables.get("IsErlTaxActive")));
-		json.put("disabled", Boolean.TRUE.equals(variables.get("m_disabled")));
+		json.put("erlTax", sh.getBoolean("IsErlTaxActive").orElse(false));
+		json.put("disabled", sh.getBoolean("m_disabled").orElse(false));
 
-		final Object built = variables.get("m_upgradesBuilt");
-		if (built instanceof CSharpCollection) {
-			for (final Iterator it = ((CSharpCollection) built).iterator();
-				it.hasNext();) {
-
-				final Object entry = it.next();
+		sh.collection("m_upgradesBuilt").ifPresent(built -> {
+			for (final Property item : built.items) {
+				final Object entry = item instanceof SimpleProperty
+					? ((SimpleProperty) item).value
+					: null;
 				if (!(entry instanceof StrongholdUpgrade.Type)) {
 					continue;
 				}
@@ -1260,74 +1194,95 @@ public class SavedGameOpener {
 					.map(u -> u.key)
 					.orElse(String.valueOf(entry)));
 			}
-		}
+		});
 
-		json.put("hirelings", hirelings(variables.get("m_hirelingsHired")));
-		json.put("prisoners", prisoners(variables.get("m_prisoners")));
-		json.put("companionsStored", countOf(variables.get("SerializedStoredGuids")));
+		json.put("hirelings", hirelingsFromTree(sh.collection("m_hirelingsHired").orElse(null)));
+		json.put("prisoners", prisonersFromTree(sh.collection("m_prisoners").orElse(null)));
+		json.put("companionsStored",
+			sh.collection("SerializedStoredGuids").map(list -> list.items.size()).orElse(0));
 
 		return json;
 	}
 
-	// Who is on the payroll, as the stronghold screen lists them. A save names
-	// a hireling only by SerializedNameId -- the StringID of the hireling
-	// prefab's DisplayName in the characters table -- so the words come off the
-	// install. The key is HiredGlobalVariableName, which is how Restored()
-	// matches the entry back to its configured hireling, and how the editor
-	// asks for one to be dismissed.
-	static JSONArray hirelings (final Object collection) {
+	static JSONArray hirelingsFromTree (final CollectionProperty collection) {
 		final JSONArray list = new JSONArray();
-		for (final Object entry : itemsOf(collection)) {
-			if (!(entry instanceof StrongholdHireling)) {
+		if (collection == null) {
+			return list;
+		}
+
+		for (final Property raw : collection.items) {
+			final Property resolved = Property.resolve(raw);
+			if (!(resolved instanceof ComplexProperty)) {
 				continue;
 			}
 
-			final StrongholdHireling hireling = (StrongholdHireling) entry;
-			final String key = orEmpty(hireling.HiredGlobalVariableName);
+			final ComplexProperty hireling = (ComplexProperty) resolved;
+			final String key = orEmpty(stringField(hireling, "HiredGlobalVariableName"));
+			final int nameId = intField(hireling, "SerializedNameId", 0);
 			final JSONObject json = new JSONObject();
 			json.put("key", key);
 			json.put("name", GameText.getInstance()
-				.lookup(DatabaseString.StringTableType.Characters, hireling.SerializedNameId)
+				.lookup(DatabaseString.StringTableType.Characters, nameId)
 				.orElse(nameFromGlobal(key)));
-			json.put("costPerDay", hireling.CostPerDay);
-			json.put("prestige", hireling.PrestigeAdjustment);
-			json.put("security", hireling.SecurityAdjustment);
-			json.put("paid", hireling.Paid);
-			json.put("leaving", hireling.IsLeaving);
-			json.put("guest", hireling instanceof StrongholdGuestHireling);
+			json.put("costPerDay", intField(hireling, "CostPerDay", 0));
+			json.put("prestige", intField(hireling, "PrestigeAdjustment", 0));
+			json.put("security", intField(hireling, "SecurityAdjustment", 0));
+			json.put("paid", boolField(hireling, "Paid"));
+			json.put("leaving", boolField(hireling, "IsLeaving"));
+			json.put("guest", hireling.type != null
+				&& hireling.type.type == StrongholdGuestHireling.class);
 			list.put(json);
 		}
 
 		return list;
 	}
 
-	// Who is in the dungeon. Name and description are DatabaseStrings copied
-	// off the prisoner's StrongholdPrisoner component when they were locked up;
-	// the key is the global the same conversation set to 1.
-	static JSONArray prisoners (final Object collection) {
+	static JSONArray prisonersFromTree (final CollectionProperty collection) {
 		final JSONArray list = new JSONArray();
-		for (final Object entry : itemsOf(collection)) {
-			if (!(entry instanceof StrongholdPrisonerData)) {
+		if (collection == null) {
+			return list;
+		}
+
+		for (final Property raw : collection.items) {
+			final Property resolved = Property.resolve(raw);
+			if (!(resolved instanceof ComplexProperty)) {
 				continue;
 			}
 
-			final StrongholdPrisonerData prisoner = (StrongholdPrisonerData) entry;
-			final String key = orEmpty(prisoner.GlobalVariableName);
+			final ComplexProperty prisoner = (ComplexProperty) resolved;
+			final String key = orEmpty(stringField(prisoner, "GlobalVariableName"));
 			final JSONObject json = new JSONObject();
 			json.put("key", key);
-			json.put("name", text(prisoner.PrisonerName).orElse(nameFromGlobal(key)));
-			json.put("description", text(prisoner.PrisonerDescription).orElse(""));
+			json.put("name", databaseStringText(prisoner, "PrisonerName").orElse(nameFromGlobal(key)));
+			json.put("description", databaseStringText(prisoner, "PrisonerDescription").orElse(""));
 			list.put(json);
 		}
 
 		return list;
 	}
 
-	private static Optional<String> text (final DatabaseString string) {
-		return string == null
-			? Optional.empty()
-			: GameText.getInstance().lookup(
-				string.StringTableSerialized, string.StringIDSerialized);
+	private static Optional<String> databaseStringText (
+		final ComplexProperty owner, final String field) {
+
+		final Optional<Property> dbString = Property.find(owner, field).map(Property::resolve);
+		if (!dbString.isPresent() || !(dbString.get() instanceof ComplexProperty)) {
+			return Optional.empty();
+		}
+
+		final ComplexProperty struct = (ComplexProperty) dbString.get();
+		final Optional<Object> table = Property.find(struct, "StringTableSerialized")
+			.filter(p -> p instanceof SimpleProperty)
+			.map(p -> ((SimpleProperty) p).value);
+		final Optional<Integer> id = Property.find(struct, "StringIDSerialized")
+			.filter(p -> p instanceof SimpleProperty && ((SimpleProperty) p).value instanceof Integer)
+			.map(p -> (Integer) ((SimpleProperty) p).value);
+
+		if (table.isPresent() && table.get() instanceof DatabaseString.StringTableType && id.isPresent()) {
+			return GameText.getInstance().lookup(
+				(DatabaseString.StringTableType) table.get(), id.get());
+		}
+
+		return Optional.empty();
 	}
 
 	// Without the game's own text, the global is the one name the save itself
@@ -1357,49 +1312,16 @@ public class SavedGameOpener {
 		return value == null ? "" : value;
 	}
 
-	private static List<Object> itemsOf (final Object collection) {
-		final List<Object> items = new ArrayList<>();
-		if (collection instanceof CSharpCollection) {
-			for (final Iterator it = ((CSharpCollection) collection).iterator(); it.hasNext();) {
-				items.add(it.next());
-			}
-		}
-
-		return items;
-	}
-
-	private static int countOf (final Object collection) {
-		if (!(collection instanceof CSharpCollection)) {
-			return 0;
-		}
-
-		int count = 0;
-		for (final Iterator it = ((CSharpCollection) collection).iterator();
-			it.hasNext(); it.next()) {
-
-			count++;
-		}
-
-		return count;
-	}
-
 	// The game gates achievement unlocks on exactly one flag:
 	// AchievementTracker.m_disableAchievements (set by the console's
 	// IRoll20s). GameState.CheatsEnabled is intentionally NOT considered —
 	// it only gates runtime cheat effects, and the editor's achievements
 	// toggle leaves it alone so those effects keep working.
-	private boolean detectAchievementsDisabled(final Map<String, Property> globals) {
-		for (final Property global : globals.values()) {
-			final ObjectPersistencePacket packet = unwrapPacket(global);
-			if (packet.ComponentPackets == null) {
-				continue;
-			}
-
-			final Optional<ComponentPersistencePacket> component =
-					findComponent(packet.ComponentPackets, "AchievementTracker");
-
-			if (component.isPresent()
-					&& Boolean.TRUE.equals(component.get().Variables.get("m_disableAchievements"))) {
+	private boolean detectAchievementsDisabled (final Map<String, SaveObject> globals) {
+		for (final SaveObject global : globals.values()) {
+			if (global.component("AchievementTracker")
+					.flatMap(c -> c.getBoolean("m_disableAchievements"))
+					.orElse(false)) {
 				return true;
 			}
 		}
@@ -1407,27 +1329,108 @@ public class SavedGameOpener {
 		return false;
 	}
 
-	private boolean detectCompanion(final ObjectPersistencePacket packet) {
-		final String objectName = packet.ObjectName.toLowerCase();
+	private boolean detectCompanion (final SaveObject object) {
+		final String objectName = object.name().toLowerCase();
 		return objectName.startsWith("companion_") && !objectName.startsWith("companion_generic");
 	}
 
-	private Optional<Map<String, JSONObject>> extractCharacterStats(
-			final ObjectPersistencePacket packet) {
-
-		return extractComponentScalars(packet, "CharacterStats");
+	private Optional<Map<String, JSONObject>> extractCharacterStats (final SaveObject object) {
+		return extractComponentScalars(object, "CharacterStats");
 	}
 
 	/** Every scalar on one component, in the {type, value} shape the UI edits. */
-	private Optional<Map<String, JSONObject>> extractComponentScalars(
-			final ObjectPersistencePacket packet, final String component) {
+	private Optional<Map<String, JSONObject>> extractComponentScalars (
+		final SaveObject object, final String component) {
 
-		return findComponent(packet.ComponentPackets, component)
-				.map(c -> c.Variables.entrySet().stream()
-						.filter(entry -> entry.getValue() != null)
-						.filter(entry -> isSupportedType(entry.getValue()))
-						.map(entry -> new SimpleEntry<>(entry.getKey(), recordType(entry.getValue())))
-						.collect(Collectors.toMap(Entry::getKey, Entry::getValue)));
+		return object.component(component).map(SavedGameOpener::componentScalars);
+	}
+
+	private static Map<String, JSONObject> componentScalars (final Component component) {
+		final Map<String, JSONObject> scalars = new LinkedHashMap<>();
+		for (final Entry<String, Property> entry : component.entries().entrySet()) {
+			final Property prop = entry.getValue();
+			if (prop instanceof SimpleProperty) {
+				final Object value = ((SimpleProperty) prop).value;
+				if (value != null && isSupportedType(value)) {
+					scalars.put(entry.getKey(), recordType(value));
+				}
+			}
+		}
+
+		return scalars;
+	}
+
+	private static Map<String, JSONObject> dictionaryScalars (final DictionaryProperty dict) {
+		final Map<String, JSONObject> scalars = new LinkedHashMap<>();
+		for (final Entry<Property, Property> entry : dict.items) {
+			if (entry == null || !(entry.getKey() instanceof SimpleProperty)) {
+				continue;
+			}
+
+			final Object key = ((SimpleProperty) entry.getKey()).value;
+			final Property valProp = Property.resolve(entry.getValue());
+			if (key != null && valProp instanceof SimpleProperty) {
+				final Object value = ((SimpleProperty) valProp).value;
+				if (value != null && isSupportedType(value)) {
+					scalars.put(key.toString(), recordType(value));
+				}
+			}
+		}
+
+		return scalars;
+	}
+
+	private static Map<String, Object> dictionaryValues (final DictionaryProperty dict) {
+		final Map<String, Object> values = new LinkedHashMap<>();
+		for (final Entry<Property, Property> entry : dict.items) {
+			if (entry == null || !(entry.getKey() instanceof SimpleProperty)) {
+				continue;
+			}
+
+			final Object key = ((SimpleProperty) entry.getKey()).value;
+			final Property valProp = Property.resolve(entry.getValue());
+			if (key != null && valProp instanceof SimpleProperty) {
+				final Object value = ((SimpleProperty) valProp).value;
+				if (value != null) {
+					values.put(key.toString(), value);
+				}
+			}
+		}
+
+		return values;
+	}
+
+	private static String stringField (final ComplexProperty owner, final String name) {
+		return Property.find(owner, name)
+			.filter(p -> p instanceof SimpleProperty && ((SimpleProperty) p).value instanceof String)
+			.map(p -> (String) ((SimpleProperty) p).value)
+			.orElse(null);
+	}
+
+	private static int intField (final ComplexProperty owner, final String name, final int fallback) {
+		return Property.find(owner, name)
+			.filter(p -> p instanceof SimpleProperty && ((SimpleProperty) p).value instanceof Number)
+			.map(p -> ((Number) ((SimpleProperty) p).value).intValue())
+			.orElse(fallback);
+	}
+
+	private static Optional<Integer> exactIntField (final ComplexProperty owner, final String name) {
+		for (final Property field : owner.properties) {
+			if (field instanceof SimpleProperty && name.equals(field.name)
+				&& ((SimpleProperty) field).value instanceof Number) {
+
+				return Optional.of(((Number) ((SimpleProperty) field).value).intValue());
+			}
+		}
+
+		return Optional.empty();
+	}
+
+	private static boolean boolField (final ComplexProperty owner, final String name) {
+		return Property.find(owner, name)
+			.filter(p -> p instanceof SimpleProperty)
+			.map(p -> Boolean.TRUE.equals(((SimpleProperty) p).value))
+			.orElse(false);
 	}
 
 	private static JSONObject recordType(final Object obj) {
@@ -1454,63 +1457,53 @@ public class SavedGameOpener {
 		return SUPPORTED_CLASS_NAMES.contains(cls) || obj.getClass().isEnum();
 	}
 
-	private String extractName(final ObjectPersistencePacket packet) {
-		return extractCharacterName(packet.ObjectName);
+	private String extractName (final SaveObject object) {
+		return extractCharacterName(object.name());
 	}
 
-	private boolean detectInParty(final ObjectPersistencePacket packet) {
-		final Optional<ComponentPersistencePacket> ai =
-				findComponent(packet.ComponentPackets, "PartyMemberAI");
-
-		return ai.isPresent()
-				&& Boolean.TRUE.equals(ai.get().Variables.get("IsActiveInParty"));
+	private boolean detectInParty (final SaveObject object) {
+		return object.component("PartyMemberAI")
+			.flatMap(ai -> ai.getBoolean("IsActiveInParty"))
+			.orElse(false);
 	}
 
-	private int extractPartySlot(final ObjectPersistencePacket packet) {
-		final Optional<Integer> slot = findComponent(packet.ComponentPackets, "PartyMemberAI")
-				.map(c -> c.Variables.get("AssignedSlot"))
-				.filter(v -> v instanceof Integer)
-				.map(v -> (Integer) v);
-
-		return slot.orElse(-1);
+	private int extractPartySlot (final SaveObject object) {
+		return object.component("PartyMemberAI")
+			.flatMap(c -> c.getInt("AssignedSlot"))
+			.orElse(-1);
 	}
 
-	private int extractLevel(final ObjectPersistencePacket packet) {
-		final Optional<Integer> level = findComponent(packet.ComponentPackets, "CharacterStats")
-				.map(c -> c.Variables.get("Level"))
-				.filter(v -> v instanceof Integer)
-				.map(v -> (Integer) v);
-
-		return level.orElse(0);
+	private int extractLevel (final SaveObject object) {
+		return object.component("CharacterStats")
+			.flatMap(c -> c.getInt("Level"))
+			.orElse(0);
 	}
 
-	private String extractClassName(final ObjectPersistencePacket packet) {
-		final Optional<Object> cls = findComponent(packet.ComponentPackets, "CharacterStats")
-				.map(c -> c.Variables.get("CharacterClass"));
+	private String extractClassName (final SaveObject object) {
+		final Optional<Object> cls = object.component("CharacterStats")
+			.flatMap(c -> c.get("CharacterClass"));
 
 		// Unknown enum values deserialize to their raw Integer.
 		return cls.filter(v -> v.getClass().isEnum())
-				.map(v -> ((Enum) v).name())
-				.orElse("Unknown");
+			.map(v -> ((Enum) v).name())
+			.orElse("Unknown");
 	}
 
-	private boolean detectDead(final ObjectPersistencePacket packet) {
-		final Optional<Float> currentHealth = findComponent(packet.ComponentPackets, "Health")
-				.map(c -> (Float) c.Variables.get("CurrentHealth"));
-
-		return currentHealth.isPresent() && currentHealth.get() == 0f;
+	private boolean detectDead (final SaveObject object) {
+		return object.component("Health")
+			.flatMap(c -> c.getFloat("CurrentHealth"))
+			.map(hp -> hp == 0f)
+			.orElse(false);
 	}
 
-	private String extractPortrait(
-			final ObjectPersistencePacket packet, final boolean isCompanion) {
-
-		Optional<String> portraitSubPath = findComponent(packet.ComponentPackets, "Portrait")
-				.map(c -> (String) c.Variables.get("m_textureLargePath"));
+	private String extractPortrait (final SaveObject object, final boolean isCompanion) {
+		Optional<String> portraitSubPath = object.component("Portrait")
+			.flatMap(c -> c.getString("m_textureLargePath"));
 
 		if (isCompanion && portraitSubPath.orElse("").length() < 1) {
-			final String portraitSlug = CompanionRegistry.byObjectName(packet.ObjectName)
+			final String portraitSlug = CompanionRegistry.byObjectName(object.name())
 				.map(CompanionRegistry.Companion::portraitName)
-				.orElse(extractName(packet).toLowerCase().replace(" ", "_"));
+				.orElse(extractName(object).toLowerCase().replace(" ", "_"));
 			portraitSubPath = Optional.of(
 					String.format(
 							Environment.getInstance().config().companionPortraitPath(),
@@ -1559,32 +1552,29 @@ public class SavedGameOpener {
 		return "";
 	}
 
-	private Map<String, Property> extractGlobals(final List<Property> gameObjects) {
-		final Map<String, Property> globals = new HashMap<>();
-		for (final Property property : gameObjects) {
-			final ObjectPersistencePacket packet = unwrapPacket(property);
+	private Map<String, SaveObject> extractGlobals (final List<SaveObject> gameObjects) {
+		final Map<String, SaveObject> globals = new HashMap<>();
+		for (final SaveObject object : gameObjects) {
+			if (object.name().startsWith("Global")
+					|| object.name().startsWith("InGameGlobal")) {
 
-			if (packet.ObjectName.startsWith("Global")
-					|| packet.ObjectName.startsWith("InGameGlobal")) {
-
-				globals.put(packet.ObjectName.replace("(Clone)", ""), property);
+				globals.put(object.name().replace("(Clone)", ""), object);
 			}
 		}
 
 		return globals;
 	}
 
-	private Map<String, Property> extractCharacters(final List<Property> gameObjects) {
-		final Map<String, Property> characters = new HashMap<>();
-		for (final Property property : gameObjects) {
-			final ObjectPersistencePacket packet = unwrapPacket(property);
-			final String objectName = packet.ObjectName.toLowerCase();
+	private Map<String, SaveObject> extractCharacters (final List<SaveObject> gameObjects) {
+		final Map<String, SaveObject> characters = new HashMap<>();
+		for (final SaveObject object : gameObjects) {
+			final String objectName = object.name().toLowerCase();
 
-			if (packet.ObjectID != null
+			if (object.id() != null
 					&& (objectName.startsWith("player_")
 							|| objectName.startsWith("companion_"))) {
 
-				characters.put(packet.ObjectID, property);
+				characters.put(object.id(), object);
 			}
 		}
 

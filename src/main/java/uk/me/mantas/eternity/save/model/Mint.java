@@ -19,7 +19,6 @@
 package uk.me.mantas.eternity.save.model;
 
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
@@ -95,17 +94,6 @@ final class Mint {
 			packet.properties.add(copy);
 		}
 
-		// Only the header: the components have no mirror of their own, and
-		// nothing that writes reads one (invariant 26).
-		final ObjectPersistencePacket materialised = new ObjectPersistencePacket();
-		materialised.ObjectName = identity.objectName;
-		materialised.ObjectID = identity.objectID;
-		materialised.GUID = identity.guid;
-		materialised.PrefabResource = identity.prefabResource;
-		materialised.Parent = identity.parent;
-		materialised.LevelName = levelName;
-		packet.obj = materialised;
-
 		return packet;
 	}
 
@@ -167,7 +155,6 @@ final class Mint {
 		if (field instanceof ComplexProperty) {
 			final ComplexProperty source = (ComplexProperty) field;
 			final ComplexProperty copy = new ComplexProperty(source.name, source.type);
-			copy.obj = source.obj;
 			for (final Property child : source.properties) {
 				copy.properties.add(copyField(child));
 			}

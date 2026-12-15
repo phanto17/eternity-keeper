@@ -22,30 +22,32 @@ import org.apache.commons.io.FileUtils;
 import org.junit.After;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.game.StrongholdUpgrade;
 import uk.me.mantas.eternity.save.StrongholdCatalog;
 import uk.me.mantas.eternity.save.StrongholdManager;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
+import uk.me.mantas.eternity.save.model.ValueList;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
+import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
+import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
+import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import uk.me.mantas.eternity.tests.TestHarness;
 
 import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Hashtable;
-import java.util.Iterator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.Assert.*;
-import static uk.me.mantas.eternity.EKUtils.findComponent;
 
 // Building and demolishing stronghold upgrades in a save.
 //
@@ -96,23 +98,14 @@ public class StrongholdManagerTest extends TestHarness {
 		StrongholdCatalog.useNoCatalog();
 	}
 
-	private ComponentPersistencePacket stronghold (final File saveDir)
-		throws IOException {
-
+	private Component stronghold (final File saveDir) throws IOException {
 		final Optional<DeserializedPackets> packets =
 			new PacketDeserializer(new File(saveDir, "MobileObjects.save")).deserialize();
 
 		assertTrue(packets.isPresent());
 
-		for (final Property property : packets.get().getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			final Optional<ComponentPersistencePacket> component =
-				findComponent(packet.ComponentPackets, "Stronghold");
-
+		for (final SaveObject object : SaveModel.of(packets.get()).objects()) {
+			final Optional<Component> component = object.component("Stronghold");
 			if (component.isPresent()) {
 				return component.get();
 			}
@@ -122,25 +115,25 @@ public class StrongholdManagerTest extends TestHarness {
 		return null;
 	}
 
-	@SuppressWarnings("unchecked")
-	private Hashtable<String, Integer> globals (final File saveDir)
-		throws IOException {
-
+	private Map<String, Integer> globals (final File saveDir) throws IOException {
 		final Optional<DeserializedPackets> packets =
 			new PacketDeserializer(new File(saveDir, "MobileObjects.save")).deserialize();
 
-		for (final Property property : packets.get().getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final Optional<ComponentPersistencePacket> component = findComponent(
-				((ObjectPersistencePacket) property.obj).ComponentPackets
-				, "GlobalVariables");
-
-			if (component.isPresent()) {
-				return (Hashtable<String, Integer>)
-					component.get().Variables.get("m_data");
+		for (final SaveObject object : SaveModel.of(packets.get()).objects()) {
+			final Optional<DictionaryProperty> dict = object.component("GlobalVariables")
+				.flatMap(gv -> gv.dictionary("m_data"));
+			if (dict.isPresent()) {
+				final Map<String, Integer> map = new HashMap<>();
+				for (final Map.Entry<Property, Property> entry : dict.get().items) {
+					if (entry.getKey() instanceof SimpleProperty && entry.getValue() instanceof SimpleProperty) {
+						final Object key = ((SimpleProperty) entry.getKey()).value;
+						final Object value = ((SimpleProperty) entry.getValue()).value;
+						if (key != null && value instanceof Number) {
+							map.put(key.toString(), ((Number) value).intValue());
+						}
+					}
+				}
+				return map;
 			}
 		}
 
@@ -148,16 +141,10 @@ public class StrongholdManagerTest extends TestHarness {
 		return null;
 	}
 
-	private static List<String> built (final ComponentPersistencePacket stronghold) {
-		final List<String> names = new ArrayList<>();
-		final Object list = stronghold.Variables.get("m_upgradesBuilt");
-		assertTrue(list instanceof CSharpCollection);
-
-		for (final Iterator it = ((CSharpCollection) list).iterator(); it.hasNext();) {
-			names.add(String.valueOf(it.next()));
-		}
-
-		return names;
+	private static List<String> built (final Component stronghold) {
+		final Optional<ValueList> list = stronghold.valueList("m_upgradesBuilt");
+		assertTrue(list.isPresent());
+		return list.get().strings();
 	}
 
 	@Test
@@ -192,15 +179,15 @@ public class StrongholdManagerTest extends TestHarness {
 			, StrongholdManager.Change.addUpgrade("EasternBarbican")
 			, StrongholdManager.Change.addUpgrade("MainKeep"))));
 
-		final ComponentPersistencePacket after = stronghold(saveDir);
+		final Component after = stronghold(saveDir);
 		assertEquals(
 			Arrays.asList("EasternBarbican", "MainKeep"), built(after));
 
 		// 1 + 3 prestige, 2 + 4 security, exactly as the game would have added
 		// them one upgrade at a time.
-		assertEquals(4, after.Variables.get("Prestige"));
-		assertEquals(6, after.Variables.get("Security"));
-		assertEquals(true, after.Variables.get("SerializedIsActivated"));
+		assertEquals(Integer.valueOf(4), after.getInt("Prestige").get());
+		assertEquals(Integer.valueOf(6), after.getInt("Security").get());
+		assertEquals(Boolean.TRUE, after.getBoolean("SerializedIsActivated").get());
 	}
 
 	@Test
@@ -216,10 +203,10 @@ public class StrongholdManagerTest extends TestHarness {
 		assertTrue(new StrongholdManager(saveDir).apply(Arrays.asList(
 			StrongholdManager.Change.removeUpgrade("MainKeep"))));
 
-		final ComponentPersistencePacket after = stronghold(saveDir);
+		final Component after = stronghold(saveDir);
 		assertEquals(Arrays.asList("EasternBarbican"), built(after));
-		assertEquals(1, after.Variables.get("Prestige"));
-		assertEquals(2, after.Variables.get("Security"));
+		assertEquals(Integer.valueOf(1), after.getInt("Prestige").get());
+		assertEquals(Integer.valueOf(2), after.getInt("Security").get());
 	}
 
 	@Test
@@ -236,9 +223,9 @@ public class StrongholdManagerTest extends TestHarness {
 		assertFalse(new StrongholdManager(saveDir).apply(Arrays.asList(
 			StrongholdManager.Change.addUpgrade("EasternBarbican"))));
 
-		final ComponentPersistencePacket after = stronghold(saveDir);
+		final Component after = stronghold(saveDir);
 		assertEquals(1, built(after).size());
-		assertEquals(1, after.Variables.get("Prestige"));
+		assertEquals(Integer.valueOf(1), after.getInt("Prestige").get());
 	}
 
 	@Test
@@ -252,7 +239,7 @@ public class StrongholdManagerTest extends TestHarness {
 		assertFalse(new StrongholdManager(saveDir).apply(Arrays.asList(
 			StrongholdManager.Change.removeUpgrade("Bailey"))));
 
-		assertEquals(0, stronghold(saveDir).Variables.get("Prestige"));
+		assertEquals(Integer.valueOf(0), stronghold(saveDir).getInt("Prestige").get());
 	}
 
 	@Test
@@ -338,8 +325,8 @@ public class StrongholdManagerTest extends TestHarness {
 			StrongholdManager.Change.activate(true)
 			, StrongholdManager.Change.addUpgrade("Dungeons"))));
 
-		final Object list = stronghold(saveDir).Variables.get("m_upgradesBuilt");
-		final Object first = ((CSharpCollection) list).iterator().next();
+		final List<Object> values = stronghold(saveDir).valueList("m_upgradesBuilt").get().values();
+		final Object first = values.get(0);
 
 		assertTrue(first instanceof StrongholdUpgrade.Type);
 		assertEquals(StrongholdUpgrade.Type.Dungeons, first);
@@ -357,10 +344,10 @@ public class StrongholdManagerTest extends TestHarness {
 			, StrongholdManager.Change.setNumber("AvailableTurns", 9)
 			, StrongholdManager.Change.setNumber("m_Debt", 0))));
 
-		final ComponentPersistencePacket after = stronghold(saveDir);
-		assertEquals(40, after.Variables.get("Prestige"));
-		assertEquals(35, after.Variables.get("Security"));
-		assertEquals(9, after.Variables.get("AvailableTurns"));
+		final Component after = stronghold(saveDir);
+		assertEquals(Integer.valueOf(40), after.getInt("Prestige").get());
+		assertEquals(Integer.valueOf(35), after.getInt("Security").get());
+		assertEquals(Integer.valueOf(9), after.getInt("AvailableTurns").get());
 	}
 
 	@Test
@@ -375,7 +362,7 @@ public class StrongholdManagerTest extends TestHarness {
 			, StrongholdManager.Change.setNumber("Prestige", 10)
 			, StrongholdManager.Change.addUpgrade("EasternBarbican"))));
 
-		assertEquals(11, stronghold(saveDir).Variables.get("Prestige"));
+		assertEquals(Integer.valueOf(11), stronghold(saveDir).getInt("Prestige").get());
 	}
 
 	@Test

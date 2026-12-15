@@ -72,6 +72,11 @@ public final class ItemContainer {
 		return items.items.size();
 	}
 
+	/** Entries present in both {@code ItemList} and {@code SerializedItemList}. */
+	public int pairedSize () {
+		return Math.min(items.items.size(), guids.size());
+	}
+
 	/** How many entries the container takes, when it says. */
 	public Optional<Integer> maxItems () {
 		return component.get("MaxItems")
@@ -288,6 +293,11 @@ public final class ItemContainer {
 			return entry;
 		}
 
+		/** Whether this entry resolves to an {@code InventoryItem} complex property. */
+		public boolean isValid () {
+			return Property.resolve(entry) instanceof ComplexProperty;
+		}
+
 		public Optional<Integer> slot () {
 			return field("uiSlot")
 				.map(found -> ((SimpleProperty) found).value)
@@ -297,7 +307,8 @@ public final class ItemContainer {
 
 		/** How many the stack holds; 1 for an entry that does not say. */
 		public int stackSize () {
-			return field("stackSize")
+			final Optional<Property> field = field("StackSize");
+			return (field.isPresent() ? field : field("stackSize"))
 				.map(found -> ((SimpleProperty) found).value)
 				.filter(value -> value instanceof Integer)
 				.map(value -> (Integer) value)
@@ -308,6 +319,13 @@ public final class ItemContainer {
 			return field("BaseItem")
 				.map(found -> ((SimpleProperty) found).value)
 				.map(String::valueOf);
+		}
+
+		public boolean original () {
+			return field("Original")
+				.map(found -> ((SimpleProperty) found).value)
+				.map(Boolean.TRUE::equals)
+				.orElse(false);
 		}
 
 		/** @throws WriteRefusedException when the entry has no tile; nothing is changed */
@@ -343,11 +361,12 @@ public final class ItemContainer {
 		}
 
 		private Optional<Property> field (final String name) {
-			if (!(entry instanceof ComplexProperty)) {
+			final Property resolved = Property.resolve(entry);
+			if (!(resolved instanceof ComplexProperty)) {
 				return Optional.empty();
 			}
 
-			final List<Property> fields = ((ComplexProperty) entry).properties;
+			final List<Property> fields = ((ComplexProperty) resolved).properties;
 			for (final Property field : fields) {
 				if (field instanceof SimpleProperty && name.equals(field.name)) {
 					return Optional.of(field);

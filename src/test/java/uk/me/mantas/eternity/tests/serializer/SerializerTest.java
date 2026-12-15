@@ -32,9 +32,11 @@ import uk.me.mantas.eternity.game.StatusEffectParams;
 import uk.me.mantas.eternity.serializer.*;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
+import uk.me.mantas.eternity.serializer.properties.NullProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
 import uk.me.mantas.eternity.serializer.properties.Reference;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
+import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 import uk.me.mantas.eternity.tests.TestHarness;
 
 import java.io.File;
@@ -151,9 +153,9 @@ public class SerializerTest extends TestHarness {
 		assertTrue(deserializer.deserialize().isPresent());
 		final Optional<Property> read = deserializer.deserialize();
 		assertTrue(read.isPresent());
-		final PrerequisiteData mirror = (PrerequisiteData) read.get().obj;
-		assertTrue(mirror.IsNot);
-		assertEquals("after-isnot", mirror.Tag);
+		assertNull(read.get().obj);
+		assertEquals(Boolean.TRUE, ((SimpleProperty) Property.find(read.get(), "IsNot").get()).value);
+		assertEquals("after-isnot", ((SimpleProperty) Property.find(read.get(), "Tag").get()).value);
 
 		final File output = Files.createTempFile(PREFIX, null).toFile();
 		EKUtils.reserializeFile(file, output, SerializerFormat.PRESERVE);
@@ -274,13 +276,11 @@ public class SerializerTest extends TestHarness {
 		final ComplexProperty firstRef = (ComplexProperty) first.findEntry("Second").get();
 		final ComplexProperty secondRef = (ComplexProperty) second.findEntry("Second").get();
 
-		final Optional<Property> resolvedFirst = reader.followReference(firstRef);
-		final Optional<Property> resolvedSecond = reader.followReference(secondRef);
+		final Property resolvedFirst = Property.resolve(firstRef);
+		final Property resolvedSecond = Property.resolve(secondRef);
 
-		assertTrue(resolvedFirst.isPresent());
-		assertTrue(resolvedSecond.isPresent());
-		assertEquals(100, ((ComplexProperty) resolvedFirst.get()).<SimpleProperty>findProperty("TotalSeconds").get().value);
-		assertEquals(200, ((ComplexProperty) resolvedSecond.get()).<SimpleProperty>findProperty("TotalSeconds").get().value);
+		assertEquals(100, ((ComplexProperty) resolvedFirst).<SimpleProperty>findProperty("TotalSeconds").get().value);
+		assertEquals(200, ((ComplexProperty) resolvedSecond).<SimpleProperty>findProperty("TotalSeconds").get().value);
 	}
 
 	private static uk.me.mantas.eternity.serializer.properties.DictionaryProperty packetWithReferencedDateTime (final int seconds) {
@@ -360,8 +360,67 @@ public class SerializerTest extends TestHarness {
 		final CollectionProperty readAlias = (CollectionProperty) back.findEntry("Second").get();
 		assertEquals(1, readList.items.size());
 		assertEquals("hello", ((SimpleProperty) readList.items.get(0)).value);
-		assertTrue(reader.followReference(readAlias).isPresent());
-		assertSame(readList, reader.followReference(readAlias).get());
+		assertSame(readList, Property.resolve(readAlias));
+	}
+
+	@Test
+	public void deserializedComplexObjectsNeverMaterializeMirrorPojos () throws Exception {
+		final File fixture = new File(getClass().getResource("/MobileObjects.save").toURI());
+		final uk.me.mantas.eternity.serializer.DeserializedPackets read =
+			new uk.me.mantas.eternity.serializer.PacketDeserializer(fixture).deserialize().get();
+
+		assertEquals(read.getCount().value, read.getCount().obj);
+		assertTrue(read.getPackets().size() > 0);
+		for (final Property packet : read.getPackets()) {
+			assertNoComplexMirror(packet);
+		}
+	}
+
+	private static void assertNoComplexMirror (final Property property) {
+		if (property == null) {
+			return;
+		}
+		if (property instanceof SimpleProperty) {
+			assertEquals(((SimpleProperty) property).value, property.obj);
+			return;
+		}
+		if (property instanceof NullProperty) {
+			assertNull(property.obj);
+			return;
+		}
+		assertNull("Complex/collection node must not materialize mirror POJO: " + property.type, property.obj);
+		if (property instanceof ComplexProperty) {
+			for (final Property child : ((ComplexProperty) property).properties) {
+				assertNoComplexMirror(child);
+			}
+		} else if (property instanceof CollectionProperty) {
+			final CollectionProperty col = (CollectionProperty) property;
+			for (final Property child : col.properties) {
+				assertNoComplexMirror(child);
+			}
+			for (final Property item : col.items) {
+				assertNoComplexMirror(item);
+			}
+		} else if (property instanceof uk.me.mantas.eternity.serializer.properties.DictionaryProperty) {
+			final uk.me.mantas.eternity.serializer.properties.DictionaryProperty dict =
+				(uk.me.mantas.eternity.serializer.properties.DictionaryProperty) property;
+			for (final Property child : dict.properties) {
+				assertNoComplexMirror(child);
+			}
+			for (final java.util.Map.Entry<Property, Property> entry : dict.items) {
+				if (entry != null) {
+					assertNoComplexMirror(entry.getKey());
+					assertNoComplexMirror(entry.getValue());
+				}
+			}
+		} else if (property instanceof SingleDimensionalArrayProperty) {
+			final SingleDimensionalArrayProperty arr = (SingleDimensionalArrayProperty) property;
+			for (final Object item : arr.items) {
+				if (item instanceof Property) {
+					assertNoComplexMirror((Property) item);
+				}
+			}
+		}
 	}
 
 	public static void assertFileContentsEquals(File expectedFile, File actualFile) throws IOException {

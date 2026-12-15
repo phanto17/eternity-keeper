@@ -15,7 +15,7 @@ has the short version.
 1. **Never overwrite an original save.** Clone to a new working dir, write a new `(edited)` `.savegame` (`ChangesSaver.cloneExtractedSave`).
 2. **Exact type fidelity** on write-back (`save/model/TypedValue`); writing the wrong C# type corrupts the save. A value that cannot be the type the save holds is refused, never replaced by a guess: until 2026-11-02 Save wrote an enum name the game does not have as the enum's first constant.
 3. Only `SimpleProperty` is directly writable (`Property.update`); `EternityDateTime`/`EternityTimeInterval` get field-level updates.
-4. **Follow references before mutating** — the format de-duplicates object graphs; chase `ComplexProperty.reference` via `followReference`.
+4. **Follow references before mutating** — the format de-duplicates object graphs; chase `ReferenceTargetProperty.reference` via `Property.resolve` (called automatically by `Property.find` and `Component.variable`).
 5. **Counts must match contents**: the leading object count and every list length. The leading count is derived on every write: `DeserializedPackets.checkWritable` sets it to the objects the file holds (2026-11-03). Eight writers used to set it by hand, `CharacterImporter` by arithmetic, and a slip in any one would have been a file the game reads only part of. A list's `Capacity` is never below its length: across 2,283 packet files (the test saves and 15 real ones, 2026-11-03) the game's own never are, and often more (.NET's growth: 4, 8, 16…), so an add through the save model raises it to the count when the count passes it (`GuidList`, `ItemContainer`).
 6. **Parallel structures stay in sync**: `ItemList` ↔ `SerializedItemList` (UUIDs) ↔ `Equipment` slot UUIDs.
 7. **Manufactured objects must be game-accurate**: exact C# type strings, full component sets, `Parent` links, cross-referenced GUID lists. A new object is minted from one the game wrote (`SaveModel.mint`: fresh copies of the kept components, never the template's own properties, and `InstanceID.Guid` the new object's ID) or, for a component the game adds itself, built with `save/model/ComponentBuilder`, whose types were harvested from saves. `PartyManager` is the reference implementation.
@@ -297,10 +297,17 @@ has the short version.
     the inventory, loadouts, export), with byte-identical output
     (`UnchangedWritesTest`, and the probe over every test save) except
     where an add now raises a list's `Capacity` (invariant 5).
-    `EKUtils.findPacketById` and `findSubComponent` are gone; the opener,
-    the comparisons and the vendor list read the mirror through
-    `unwrapPacket` and `findComponent`, which is right for a read of an
-    unedited file.
+    `EKUtils.findPacketById` and `findSubComponent` are gone. All readers
+    (`SavedGameOpener`, `SaveComparison`, `VendorStock`, `PartyPortraits`)
+    have since moved onto `SaveModel` as well, and `SharpSerializer` no longer
+    materializes reflective mirror POJOs (`ObjectPersistencePacket`,
+    `ComponentPersistencePacket`, `InventoryItem`, etc.) on deserialization;
+    `EKUtils.unwrapPacket`, `findComponent`, and `findProperty` are gone, and
+    `Property.obj` is populated only for `SimpleProperty` (enforced by
+    `SerializerTest.deserializedComplexObjectsNeverMaterializeMirrorPojos`).
+    `SaveModel.object(id)` maintains a lazy case-insensitive index for O(1)
+    lookups, and `SaveObject.builder` / `ValueList` cover packet and typed list
+    construction.
 
 ## Checking every write (2026-09-27)
 

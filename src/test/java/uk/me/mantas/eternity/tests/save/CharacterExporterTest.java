@@ -26,6 +26,7 @@ import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.CharacterExporter;
 import uk.me.mantas.eternity.save.model.ComponentBuilder;
 import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.TypePair;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
@@ -50,7 +51,6 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
-import static uk.me.mantas.eternity.EKUtils.unwrapPacket;
 
 public class CharacterExporterTest extends TestHarness {
 	private static final String PLAYER_GUID = "09517a0d-4fec-407c-a749-a531f3be64e0";
@@ -170,9 +170,7 @@ public class CharacterExporterTest extends TestHarness {
 
 		final Optional<DeserializedPackets> deserialized = new PacketDeserializer(chrFile).deserialize();
 		assertTrue(deserialized.isPresent());
-		assertTrue(deserialized.get().getPackets().stream()
-			.map(EKUtils::unwrapPacket)
-			.anyMatch(packet -> PLAYER_GUID.equals(packet.ObjectID)));
+		assertTrue(SaveModel.of(deserialized.get()).object(PLAYER_GUID).isPresent());
 		assertArrayEquals(new String[] {chrFile.getName()}, chrFile.getParentFile().list());
 	}
 
@@ -304,19 +302,18 @@ public class CharacterExporterTest extends TestHarness {
 		assertEquals(count, packets.size());
 		assertTrue(packets.size() >= 1);
 
-		final List<ObjectPersistencePacket> characterPackets = packets.stream()
-			.map(EKUtils::unwrapPacket)
-			.filter(packet -> guid.equals(packet.ObjectID))
+		final List<SaveObject> objects = SaveModel.of(packets).objects();
+		final List<SaveObject> characterPackets = objects.stream()
+			.filter(packet -> guid.equals(packet.id()))
 			.collect(Collectors.toList());
 
 		assertEquals(1, characterPackets.size());
-		final String objectName = characterPackets.get(0).ObjectName;
+		final String objectName = characterPackets.get(0).name();
 
-		for (final Property property : packets) {
-			final ObjectPersistencePacket packet = unwrapPacket(property);
+		for (final SaveObject packet : objects) {
 			assertTrue(
 				"Every exported object must be the character itself or owned by it"
-				, guid.equals(packet.ObjectID) || objectName.equals(packet.Parent));
+				, guid.equals(packet.id()) || objectName.equals(packet.parent()));
 		}
 	}
 }

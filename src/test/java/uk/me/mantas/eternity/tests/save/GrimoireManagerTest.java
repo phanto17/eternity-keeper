@@ -21,15 +21,15 @@ package uk.me.mantas.eternity.tests.save;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.GrimoireManager;
 import uk.me.mantas.eternity.save.GrimoireManager.Change;
 import uk.me.mantas.eternity.save.GrimoireManager.Spell;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
+import uk.me.mantas.eternity.save.model.ValueList;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
-import uk.me.mantas.eternity.serializer.properties.Property;
 import uk.me.mantas.eternity.tests.TestHarness;
 
 import java.io.File;
@@ -38,12 +38,10 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.Assert.*;
-import static uk.me.mantas.eternity.EKUtils.findComponent;
 
 // Which spells sit in a grimoire.
 //
@@ -87,33 +85,15 @@ public class GrimoireManagerTest extends TestHarness {
 
 		assertTrue(packets.isPresent());
 
-		for (final Property property : packets.get().getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (packet.ComponentPackets == null) {
-				continue;
-			}
-
-			final Optional<ComponentPersistencePacket> component =
-				findComponent(packet.ComponentPackets, "Grimoire");
-
+		for (final SaveObject object : SaveModel.of(packets.get()).objects()) {
+			final Optional<Component> component = object.component("Grimoire");
 			if (!component.isPresent()) {
 				continue;
 			}
 
-			final Object names = component.get().Variables.get("SerializedSpellNames");
-			final List<String> result = new ArrayList<>();
-			if (names instanceof CSharpCollection) {
-				final Iterator iterator = ((CSharpCollection) names).iterator();
-				while (iterator.hasNext()) {
-					result.add(String.valueOf(iterator.next()));
-				}
-			}
-
-			return result;
+			return component.get().valueList("SerializedSpellNames")
+				.map(ValueList::strings)
+				.orElseGet(ArrayList::new);
 		}
 
 		fail("the fixture has no grimoire");

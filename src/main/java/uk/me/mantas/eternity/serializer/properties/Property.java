@@ -104,12 +104,29 @@ public abstract class Property {
 		return true;
 	}
 
+	/**
+	 * Follows a de-duplicated reference node to its primary target property
+	 * (invariant 4). Non-reference properties and primary definitions are
+	 * returned as-is.
+	 */
+	public static Property resolve (final Property property) {
+		if (property instanceof ReferenceTargetProperty) {
+			final Reference ref = ((ReferenceTargetProperty) property).reference;
+			if (ref != null && !ref.isProcessed && ref.target != null) {
+				return ref.target;
+			}
+		}
+
+		return property;
+	}
+
 	public static Optional<Property> find (final Property haystack, final String needle) {
-		if (!(haystack instanceof ComplexProperty)) {
+		final Property resolved = resolve(haystack);
+		if (!(resolved instanceof ComplexProperty)) {
 			return Optional.empty();
 		}
 
-		final ComplexProperty complexHaystack = (ComplexProperty) haystack;
+		final ComplexProperty complexHaystack = (ComplexProperty) resolved;
 		for (final Property subProperty : complexHaystack.properties) {
 			if (subProperty.name.equals(needle)) {
 				return Optional.of(subProperty);

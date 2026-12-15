@@ -21,10 +21,10 @@ package uk.me.mantas.eternity.tests.save;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.QuestRestorer;
 import uk.me.mantas.eternity.save.QuestTrackerBlob;
 import uk.me.mantas.eternity.save.QuestTrackerBlob.Tracker;
+import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
@@ -107,24 +107,10 @@ public class QuestRestorerTest extends TestHarness {
 	}
 
 	private Optional<Property> globalEntry (final List<Property> packets, final String name) {
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) p.obj;
-			if (packet.ObjectName == null || !packet.ObjectName.startsWith("InGameGlobal")) {
-				continue;
-			}
-
-			final Optional<Property> entry = SaveObject.of(p)
-				.flatMap(o -> o.component("GlobalVariables"))
-				.flatMap(g -> g.variable("m_data"))
-				.flatMap(d -> ((DictionaryProperty) d).findEntry(name));
-
-			if (entry.isPresent()) {
-				return entry;
-			}
-		}
-
-		return Optional.empty();
+		return SaveModel.of(packets).inGameGlobal()
+			.flatMap(o -> o.component("GlobalVariables"))
+			.flatMap(g -> g.dictionary("m_data"))
+			.flatMap(d -> d.findEntry(name));
 	}
 
 	private int globalValue (final List<Property> packets, final String name) {

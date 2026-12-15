@@ -25,13 +25,13 @@ import org.json.JSONObject;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.InventoryItem;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.game.StrongholdUpgrade;
 import uk.me.mantas.eternity.save.SaveDiff.Change;
 import uk.me.mantas.eternity.save.SaveDiff.Leaf;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.ItemContainer;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
@@ -65,8 +65,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-
-import static uk.me.mantas.eternity.EKUtils.findComponent;
 
 /**
  * Two saves side by side, in the words the rest of the editor uses: a stat
@@ -234,6 +232,7 @@ public final class SaveComparison {
 	static final class Side {
 		final File directory;
 		final List<Property> packets;
+		final SaveModel model;
 		final Map<String, String> info;
 		final String problem;
 
@@ -243,6 +242,7 @@ public final class SaveComparison {
 
 			this.directory = directory;
 			this.packets = packets;
+			this.model = SaveModel.of(packets);
 			this.info = info;
 			this.problem = problem;
 		}
@@ -269,7 +269,7 @@ public final class SaveComparison {
 						"Only %d of the %d objects in the world state of %s could be read; "
 							+ "the comparison covers those."
 						, read.get().getPackets().size()
-						, ((Number) read.get().getCount().obj).intValue()
+						, ((Number) read.get().getCount().value).intValue()
 						, label(info, directory));
 				}
 
@@ -386,10 +386,10 @@ public final class SaveComparison {
 
 		idsBefore = idsByName(diff.before);
 		idsAfter = idsByName(diff.after);
-		findPeople(first.packets, true);
-		findPeople(second.packets, false);
-		placesBefore = places(first.packets);
-		placesAfter = places(second.packets);
+		findPeople(first.model, true);
+		findPeople(second.model, false);
+		placesBefore = places(first.model);
+		placesAfter = places(second.model);
 	}
 
 	private static Map<String, String> idsByName (final Map<String, ComplexProperty> objects) {
@@ -600,72 +600,70 @@ public final class SaveComparison {
 		}
 	}
 
-	private void findPeople (final List<Property> packets, final boolean before) {
-		for (final Property property : packets) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (packet.ObjectID == null || packet.ObjectName == null || packet.ComponentPackets == null) {
+	private void findPeople (final SaveModel model, final boolean before) {
+		for (final SaveObject object : model.objects()) {
+			final String objectId = object.id();
+			final String objectName = object.name();
+			if (objectId == null || objectName == null) {
 				continue;
 			}
 
 			// The player and the companions, and whoever else keeps a party
 			// member's records: an animal companion, most often.
-			final String lower = packet.ObjectName.toLowerCase(Locale.ROOT);
+			final String lower = objectName.toLowerCase(Locale.ROOT);
 			final boolean party = lower.startsWith("player_") || lower.startsWith("companion_");
-			final Optional<ComponentPersistencePacket> stats = findComponent(packet.ComponentPackets, "CharacterStats");
+			final Optional<Component> stats = object.component("CharacterStats");
 			if (!stats.isPresent()
-				|| (!party && !findComponent(packet.ComponentPackets, "PartyMemberStats").isPresent())) {
+				|| (!party && !object.component("PartyMemberStats").isPresent())) {
 
 				continue;
 			}
 
-			final String id = packet.ObjectID.toLowerCase(Locale.ROOT);
+			final String id = objectId.toLowerCase(Locale.ROOT);
 			final Person person = people.computeIfAbsent(id, Person::new);
-			personByObjectName.put(packet.ObjectName, id);
+			personByObjectName.put(objectName, id);
 			if (before) {
-				person.nameBefore = packet.ObjectName;
+				person.nameBefore = objectName;
 			} else {
-				person.nameAfter = packet.ObjectName;
+				person.nameAfter = objectName;
 			}
 
 			// The second save's word wins: it is the later name.
 			person.player = lower.startsWith("player_");
-			person.name = party ? nameOf(packet, stats.get()) : petName(packet, stats.get());
+			person.name = party ? nameOf(objectName, stats.get()) : petName(objectName, stats.get());
 			person.kind = person.player ? "Main character"
 				: !party ? (lower.contains("animal_companion") ? "Animal companion" : "Party member")
 				: lower.startsWith("companion_generic") ? "Hired adventurer"
 				: lower.contains("_stored") ? "Companion (roster copy)"
 				: "Companion";
 
-			findComponent(packet.ComponentPackets, "PartyMemberAI")
-				.map(ai -> ai.Variables.get("AssignedSlot"))
-				.filter(slot -> slot instanceof Integer)
-				.ifPresent(slot -> person.slot = (Integer) slot);
+			object.component("PartyMemberAI")
+				.flatMap(ai -> ai.getInt("AssignedSlot"))
+				.ifPresent(slot -> person.slot = slot);
 		}
 	}
 
 	/** As the character list names them: the name typed, else who they are. */
-	private static String nameOf (final ObjectPersistencePacket packet, final ComponentPersistencePacket stats) {
-		final Object override = stats.Variables.get("OverrideName");
-		if (override instanceof String && !((String) override).isEmpty()) {
-			return (String) override;
+	private static String nameOf (final String objectName, final Component stats) {
+		final Optional<String> override = stats.getString("OverrideName")
+			.filter(value -> !value.isEmpty());
+		if (override.isPresent()) {
+			return override.get();
 		}
 
-		final String name = EKUtils.extractCharacterName(packet.ObjectName);
-		return CompanionRegistry.displayNameFor(packet.ObjectName, "").orElse(name);
+		final String name = EKUtils.extractCharacterName(objectName);
+		return CompanionRegistry.displayNameFor(objectName, "").orElse(name);
 	}
 
 	/** "CRE_ArcticFox_Animal_Companion(Clone)_11" is "Arctic Fox". */
-	private static String petName (final ObjectPersistencePacket packet, final ComponentPersistencePacket stats) {
-		final Object override = stats.Variables.get("OverrideName");
-		if (override instanceof String && !((String) override).isEmpty()) {
-			return (String) override;
+	private static String petName (final String objectName, final Component stats) {
+		final Optional<String> override = stats.getString("OverrideName")
+			.filter(value -> !value.isEmpty());
+		if (override.isPresent()) {
+			return override.get();
 		}
 
-		return title(EKUtils.extractCharacterName(packet.ObjectName)
+		return title(EKUtils.extractCharacterName(objectName)
 			.replaceFirst("(?i)_?Animal_Companion$", "")
 			.replaceFirst("_\\d+$", ""));
 	}
@@ -726,68 +724,55 @@ public final class SaveComparison {
 	}
 
 	/** Every item the party carries, wears or keeps in the stash, by its lower-case ID. */
-	private Map<String, Place> places (final List<Property> packets) {
+	private Map<String, Place> places (final SaveModel model) {
 		final Map<String, String> names = new HashMap<>();
-		for (final Property property : packets) {
-			if (property.obj instanceof ObjectPersistencePacket) {
-				final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-				if (packet.ObjectID != null && packet.ObjectName != null) {
-					names.put(packet.ObjectID.toLowerCase(Locale.ROOT), packet.ObjectName);
-				}
+		for (final SaveObject object : model.objects()) {
+			final String id = object.id();
+			final String name = object.name();
+			if (id != null && name != null) {
+				names.put(id.toLowerCase(Locale.ROOT), name);
 			}
 		}
 
 		final Map<String, Place> places = new LinkedHashMap<>();
-		for (final Property property : packets) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
+		for (final SaveObject object : model.objects()) {
+			final String id = object.id();
+			if (id == null || !people.containsKey(id.toLowerCase(Locale.ROOT))) {
 				continue;
 			}
 
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (packet.ObjectID == null || !people.containsKey(packet.ObjectID.toLowerCase(Locale.ROOT))
-				|| packet.ComponentPackets == null) {
-
-				continue;
-			}
-
-			final String holder = packet.ObjectID.toLowerCase(Locale.ROOT);
+			final String holder = id.toLowerCase(Locale.ROOT);
 			for (final Map.Entry<String, String> container : CONTAINERS.entrySet()) {
-				final Optional<ComponentPersistencePacket> component =
-					findComponent(packet.ComponentPackets, container.getKey());
-
-				if (!component.isPresent()) {
-					continue;
-				}
-
-				final Object items = component.get().Variables.get("ItemList");
-				final List<String> guids = SavedGameOpener.guidList(component.get().Variables.get("SerializedItemList"));
-				if (!(items instanceof CSharpCollection)) {
+				final Optional<ItemContainer> bag = object.component(container.getKey())
+					.flatMap(Component::itemContainer);
+				if (!bag.isPresent()) {
 					continue;
 				}
 
 				final boolean shared = !"pack".equals(container.getValue())
 					&& !"quick slot".equals(container.getValue());
 
-				int i = 0;
-				for (final Iterator it = ((CSharpCollection) items).iterator(); it.hasNext(); i++) {
-					final Object item = it.next();
-					if (!(item instanceof InventoryItem) || i >= guids.size()) {
+				final int count = bag.get().pairedSize();
+				for (int i = 0; i < count; i++) {
+					final ItemContainer.Entry entry = bag.get().entry(i);
+					final String rawGuid = bag.get().guid(i);
+					if (!entry.isValid() || rawGuid == null) {
 						continue;
 					}
 
-					final String guid = guids.get(i).toLowerCase(Locale.ROOT);
-					final InventoryItem entry = (InventoryItem) item;
-					places.put(guid, new Place(holder, container.getValue(), shared, entry.StackSize
-						, baseItem(entry.BaseItem, names.get(guid))));
+					final String guid = rawGuid.toLowerCase(Locale.ROOT);
+					places.put(guid, new Place(holder, container.getValue(), shared, entry.stackSize()
+						, baseItem(entry.baseItem().orElse(null), names.get(guid))));
 				}
 			}
 
-			final Optional<ComponentPersistencePacket> equipment = findComponent(packet.ComponentPackets, "Equipment");
+			final Optional<Component> equipment = object.component("Equipment");
 			if (!equipment.isPresent()) {
 				continue;
 			}
 
-			final List<String> worn = SavedGameOpener.guidList(equipment.get().Variables.get("EquipmentSetSerialized"));
+			final List<String> worn = SavedGameOpener.guidStrings(
+				equipment.get().collection("EquipmentSetSerialized").orElse(null));
 			for (int i = 0; i < worn.size(); i++) {
 				final String guid = worn.get(i).toLowerCase(Locale.ROOT);
 				if (names.containsKey(guid)) {
@@ -796,7 +781,8 @@ public final class SaveComparison {
 				}
 			}
 
-			final List<String> held = SavedGameOpener.guidList(equipment.get().Variables.get("WeaponSetsSerialized"));
+			final List<String> held = SavedGameOpener.guidStrings(
+				equipment.get().collection("WeaponSetsSerialized").orElse(null));
 			for (int i = 0; i < held.size(); i++) {
 				final String guid = held.get(i).toLowerCase(Locale.ROOT);
 				if (names.containsKey(guid)) {
@@ -1119,25 +1105,32 @@ public final class SaveComparison {
 
 	private Section abilitySection () {
 		final Section section = new Section("abilities", "Abilities and talents");
+		final Map<String, Map<String, SaveObject>> beforeAll =
+			AbilityManager.abilitiesByOwner(first.model);
+		final Map<String, Map<String, SaveObject>> afterAll =
+			AbilityManager.abilitiesByOwner(second.model);
+
 		for (final Person person : peopleInOrder()) {
-			final Map<String, ObjectPersistencePacket> before =
-				AbilityManager.abilitiesOf(first.packets, person.nameBefore);
-			final Map<String, ObjectPersistencePacket> after =
-				AbilityManager.abilitiesOf(second.packets, person.nameAfter);
+			final Map<String, SaveObject> before = person.nameBefore == null
+				? Collections.emptyMap()
+				: beforeAll.getOrDefault(person.nameBefore, Collections.emptyMap());
+			final Map<String, SaveObject> after = person.nameAfter == null
+				? Collections.emptyMap()
+				: afterAll.getOrDefault(person.nameAfter, Collections.emptyMap());
 
 			final List<Row> rows = new ArrayList<>();
 			final List<String> lost = new ArrayList<>();
 			final List<String> learned = new ArrayList<>();
-			for (final Map.Entry<String, ObjectPersistencePacket> ability : before.entrySet()) {
+			for (final Map.Entry<String, SaveObject> ability : before.entrySet()) {
 				if (!after.containsKey(ability.getKey())) {
-					lost.add(prefabOf(ability.getValue().ObjectName));
+					lost.add(prefabOf(ability.getValue().name()));
 					changedHands(ability.getKey().toLowerCase(Locale.ROOT));
 				}
 			}
 
-			for (final Map.Entry<String, ObjectPersistencePacket> ability : after.entrySet()) {
+			for (final Map.Entry<String, SaveObject> ability : after.entrySet()) {
 				if (!before.containsKey(ability.getKey())) {
-					learned.add(prefabOf(ability.getValue().ObjectName));
+					learned.add(prefabOf(ability.getValue().name()));
 					changedHands(ability.getKey().toLowerCase(Locale.ROOT));
 				}
 			}
@@ -1378,7 +1371,10 @@ public final class SaveComparison {
 	}
 
 	private static String text (final ComplexProperty owner, final String field) {
-		return owner.findProperty(field).map(p -> String.valueOf(((Property) p).obj)).orElse("");
+		return owner.findProperty(field)
+			.filter(p -> p instanceof SimpleProperty)
+			.map(p -> String.valueOf(((SimpleProperty) p).value))
+			.orElse("");
 	}
 
 	/** The ID of an object either save holds whose name passes {@code test}. */
@@ -1434,13 +1430,15 @@ public final class SaveComparison {
 					break;
 
 				case "m_hirelingsHired":
-					people(SavedGameOpener.hirelings(mirror(global, true, "m_hirelingsHired"))
-						, SavedGameOpener.hirelings(mirror(global, false, "m_hirelingsHired")), "on the payroll", group);
+					people(SavedGameOpener.hirelingsFromTree(strongholdCollection(global, true, "m_hirelingsHired"))
+						, SavedGameOpener.hirelingsFromTree(strongholdCollection(global, false, "m_hirelingsHired"))
+						, "on the payroll", group);
 					break;
 
 				case "m_prisoners":
-					people(SavedGameOpener.prisoners(mirror(global, true, "m_prisoners"))
-						, SavedGameOpener.prisoners(mirror(global, false, "m_prisoners")), "in the dungeon", group);
+					people(SavedGameOpener.prisonersFromTree(strongholdCollection(global, true, "m_prisoners"))
+						, SavedGameOpener.prisonersFromTree(strongholdCollection(global, false, "m_prisoners"))
+						, "in the dungeon", group);
 					break;
 
 				case "SerializedStoredGuids":
@@ -1476,19 +1474,14 @@ public final class SaveComparison {
 		}
 	}
 
-	/** The mirror object a stronghold list deserialized to, on one side. */
-	private Object mirror (final String id, final boolean before, final String variable) {
-		for (final Property property : (before ? first : second).packets) {
-			if (property.obj instanceof ObjectPersistencePacket
-				&& id.equalsIgnoreCase(((ObjectPersistencePacket) property.obj).ObjectID)) {
+	/** A stronghold list property on one side, resolved from the tree. */
+	private CollectionProperty strongholdCollection (
+		final String id, final boolean before, final String variable) {
 
-				return findComponent(((ObjectPersistencePacket) property.obj).ComponentPackets, "Stronghold")
-					.map(component -> component.Variables.get(variable))
-					.orElse(null);
-			}
-		}
-
-		return null;
+		return (before ? first : second).model.object(id)
+			.flatMap(object -> object.component("Stronghold"))
+			.flatMap(stronghold -> stronghold.collection(variable))
+			.orElse(null);
 	}
 
 	private void upgrades (final Change change, final Group group) {

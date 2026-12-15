@@ -27,7 +27,6 @@ import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
 import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.game.GenericAbility.AbilityType;
 import uk.me.mantas.eternity.handlers.SaveWriteRequestAdapter;
@@ -45,8 +44,9 @@ import uk.me.mantas.eternity.save.StrongholdManager;
 import uk.me.mantas.eternity.save.StrongholdManager.Change;
 import uk.me.mantas.eternity.save.VendorManager;
 import uk.me.mantas.eternity.save.VendorStock;
+import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.save.model.ValueList;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
@@ -345,10 +345,10 @@ public class TestEnvironmentWritesTest extends TestHarness {
 			}
 
 			for (final Property packet : packets.get().getPackets()) {
-				final boolean mirror = packet.obj instanceof ObjectPersistencePacket;
-				if (mirror != SaveObject.of(packet).isPresent()) {
+				final boolean opp = packet.type != null && packet.type.type == ObjectPersistencePacket.class;
+				if (opp != SaveObject.of(packet).isPresent()) {
 					problems.add(save + "/" + file.getName() + ": " + packet.name
-						+ (mirror ? " is an object the model does not know" : " is no object, but the model takes it for one"));
+						+ (opp ? " is an object the model does not know" : " is no object, but the model takes it for one"));
 				}
 			}
 		}
@@ -466,70 +466,34 @@ public class TestEnvironmentWritesTest extends TestHarness {
 		return dir;
 	}
 
-	// Found through the mirror, which nothing here changes: the probe must not
-	// lean on the model it checks.
 	private static String findPlayer (final DeserializedPackets packets) {
-		for (final Property property : packets.getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (packet.ObjectName != null && packet.ObjectName.startsWith("Player_")) {
-				return packet.ObjectID;
-			}
-		}
-
-		return null;
+		return SaveModel.of(packets).player().map(SaveObject::id).orElse(null);
 	}
 
-	/** The item GUIDs a character's container lists, read through the mirror. */
+	/** The item GUIDs a character's container lists. */
 	private static List<String> carriedBy (
 		final DeserializedPackets packets, final String character, final String container) {
 
-		final List<String> guids = new ArrayList<>();
-		for (final Property property : packets.getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (character == null || !character.equalsIgnoreCase(packet.ObjectID) || packet.ComponentPackets == null) {
-				continue;
-			}
-
-			for (final ComponentPersistencePacket component : packet.ComponentPackets) {
-				if (container.equals(component.TypeString)
-					&& component.Variables.get("SerializedItemList") instanceof CSharpCollection) {
-
-					final java.util.Iterator listed =
-						((CSharpCollection) component.Variables.get("SerializedItemList")).iterator();
-					while (listed.hasNext()) {
-						guids.add(String.valueOf(listed.next()));
-					}
-				}
-			}
+		if (character == null) {
+			return new ArrayList<>();
 		}
 
-		return guids;
+		return SaveModel.of(packets).object(character)
+			.flatMap(o -> o.component(container))
+			.flatMap(c -> c.valueList("SerializedItemList"))
+			.map(ValueList::strings)
+			.orElseGet(ArrayList::new);
 	}
 
 	private static String findPartyCompanion (final DeserializedPackets packets) {
-		for (final Property property : packets.getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
+		for (final SaveObject packet : SaveModel.of(packets).objects()) {
+			if (packet.name() == null || !packet.name().startsWith("Companion_")
+				|| packet.name().endsWith("_stored")) {
 				continue;
 			}
 
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (packet.ObjectName == null || !packet.ObjectName.startsWith("Companion_")
-				|| packet.ObjectName.endsWith("_stored") || packet.ComponentPackets == null) {
-				continue;
-			}
-
-			for (final ComponentPersistencePacket component : packet.ComponentPackets) {
-				if ("PartyMemberAI".equals(component.TypeString)) {
-					return packet.ObjectID;
-				}
+			if (packet.component("PartyMemberAI").isPresent()) {
+				return packet.id();
 			}
 		}
 

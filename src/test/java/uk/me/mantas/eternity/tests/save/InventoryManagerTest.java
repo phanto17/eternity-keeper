@@ -21,27 +21,25 @@ package uk.me.mantas.eternity.tests.save;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.InventoryItem;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.InventoryManager;
 import uk.me.mantas.eternity.save.InventoryManager.Change;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.ItemContainer;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
+import uk.me.mantas.eternity.save.model.ValueList;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
-import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
-import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
+import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import uk.me.mantas.eternity.tests.TestHarness;
-import uk.me.mantas.eternity.save.model.SaveObject;
 
 import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -77,66 +75,51 @@ public class InventoryManagerTest extends TestHarness {
 		return deserialized.get();
 	}
 
-	private ObjectPersistencePacket packetOf (
-		final List<Property> packets, final String objectID) {
-
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) p.obj;
-			if (objectID.equalsIgnoreCase(packet.ObjectID)) {
-				return packet;
-			}
-		}
-
-		fail("no packet with ObjectID " + objectID);
-		return null;
+	private SaveObject packetOf (final List<Property> packets, final String objectID) {
+		return SaveModel.of(packets).object(objectID)
+			.orElseThrow(() -> new AssertionError("no packet with ObjectID " + objectID));
 	}
 
-	private List<InventoryItem> itemsOf (
+	private List<ItemContainer.Entry> itemsOf (
 		final List<Property> packets, final String characterID, final String component) {
 
-		final Optional<ComponentPersistencePacket> comp = EKUtils.findComponent(
-			packetOf(packets, characterID).ComponentPackets, component);
-		assertTrue(component + " component missing", comp.isPresent());
+		final Optional<ItemContainer> bag = packetOf(packets, characterID)
+			.component(component)
+			.flatMap(Component::itemContainer);
+		assertTrue(component + " component missing", bag.isPresent());
 
-		final List<InventoryItem> items = new ArrayList<>();
-		final Object itemList = comp.get().Variables.get("ItemList");
-		assertTrue(itemList instanceof CSharpCollection);
-		final Iterator itemIterator = ((CSharpCollection) itemList).iterator();
-		while (itemIterator.hasNext()) {
-			items.add((InventoryItem) itemIterator.next());
+		final List<ItemContainer.Entry> items = new ArrayList<>();
+		for (int i = 0; i < bag.get().size(); i++) {
+			items.add(bag.get().entry(i));
 		}
 
 		return items;
 	}
 
-	private List<String> serializedGuidsOf (
-		final List<Property> packets, final String characterID, final String component) {
-
-		final Optional<ComponentPersistencePacket> comp = EKUtils.findComponent(
-			packetOf(packets, characterID).ComponentPackets, component);
-		assertTrue(comp.isPresent());
-
-		final List<String> guids = new ArrayList<>();
-		final Object list = comp.get().Variables.get("SerializedItemList");
-		assertTrue(list instanceof CSharpCollection);
-		final Iterator guidIterator = ((CSharpCollection) list).iterator();
-		while (guidIterator.hasNext()) {
-			guids.add(guidIterator.next().toString());
-		}
-
-		return guids;
-	}
-
-	private boolean packetExists (final List<Property> packets, final String objectId) {
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			if (objectId.equalsIgnoreCase(((ObjectPersistencePacket) p.obj).ObjectID)) {
-				return true;
+	private static int exactInt (final ItemContainer.Entry entry, final String field) {
+		final ComplexProperty complex = (ComplexProperty) Property.resolve(entry.property());
+		for (final Property p : complex.properties) {
+			if (p instanceof SimpleProperty && field.equals(p.name)) {
+				return ((Number) ((SimpleProperty) p).value).intValue();
 			}
 		}
 
-		return false;
+		fail("missing field " + field);
+		return -1;
+	}
+
+	private List<String> serializedGuidsOf (
+		final List<Property> packets, final String characterID, final String component) {
+
+		final Optional<ValueList> list = packetOf(packets, characterID)
+			.component(component)
+			.flatMap(c -> c.valueList("SerializedItemList"));
+		assertTrue(list.isPresent());
+		return list.get().strings();
+	}
+
+	private boolean packetExists (final List<Property> packets, final String objectId) {
+		return SaveModel.of(packets).object(objectId).isPresent();
 	}
 
 	@Test
@@ -149,7 +132,7 @@ public class InventoryManagerTest extends TestHarness {
 		assertTrue(new InventoryManager(saveDir).apply(singleton(change)));
 
 		final DeserializedPackets after = deserialize(saveDir);
-		final List<InventoryItem> items =
+		final List<ItemContainer.Entry> items =
 			itemsOf(after.getPackets(), ELWYN, "PlayerInventory");
 		final List<String> guids =
 			serializedGuidsOf(after.getPackets(), ELWYN, "PlayerInventory");
@@ -162,7 +145,7 @@ public class InventoryManagerTest extends TestHarness {
 
 		// The remaining pet figurine is intact.
 		assertEquals("Assets/Data/Prefabs/Items/Consumables/Figurines/ITEM_PET_Astral_Piglet.prefab",
-			items.get(0).BaseItem);
+			items.get(0).baseItem().orElse(""));
 
 		// Leading count shrank by exactly one removed top-level packet.
 		assertEquals(countBefore - 1, after.getPackets().size());
@@ -177,15 +160,15 @@ public class InventoryManagerTest extends TestHarness {
 		assertTrue(new InventoryManager(saveDir).apply(singleton(change)));
 
 		final DeserializedPackets after = deserialize(saveDir);
-		final List<InventoryItem> items =
+		final List<ItemContainer.Entry> items =
 			itemsOf(after.getPackets(), ELWYN, "PlayerInventory");
-		final InventoryItem pet = items.stream()
-			.filter(i -> i.BaseItem.contains("Astral_Piglet"))
+		final ItemContainer.Entry pet = items.stream()
+			.filter(i -> i.baseItem().orElse("").contains("Astral_Piglet"))
 			.findFirst().orElse(null);
 
 		assertNotNull(pet);
-		assertEquals(5, pet.stackSize);
-		assertEquals(5, pet.StackSize);
+		assertEquals(5, exactInt(pet, "stackSize"));
+		assertEquals(5, exactInt(pet, "StackSize"));
 
 		// The other item and the packet count are untouched.
 		assertEquals(2, items.size());
@@ -216,15 +199,15 @@ public class InventoryManagerTest extends TestHarness {
 
 		final DeserializedPackets after = deserialize(saveDir);
 
-		final List<InventoryItem> playerItems =
+		final List<ItemContainer.Entry> playerItems =
 			itemsOf(after.getPackets(), ELWYN, "PlayerInventory");
 		assertEquals(1, playerItems.size());
-		assertFalse(playerItems.stream().anyMatch(i -> i.BaseItem.contains("Ring_PREORDER")));
+		assertFalse(playerItems.stream().anyMatch(i -> i.baseItem().orElse("").contains("Ring_PREORDER")));
 
-		final List<InventoryItem> stashItems =
+		final List<ItemContainer.Entry> stashItems =
 			itemsOf(after.getPackets(), ELWYN, "StashInventory");
 		assertEquals(1, stashItems.size());
-		assertTrue(stashItems.get(0).BaseItem.contains("Ring_PREORDER"));
+		assertTrue(stashItems.get(0).baseItem().orElse("").contains("Ring_PREORDER"));
 
 		final List<String> stashGuids =
 			serializedGuidsOf(after.getPackets(), ELWYN, "StashInventory");
@@ -254,17 +237,17 @@ public class InventoryManagerTest extends TestHarness {
 		assertFalse(serializedGuidsOf(after.getPackets(), ELWYN, "PlayerInventory")
 			.contains(RING_GUID));
 
-		final List<InventoryItem> calisca =
+		final List<ItemContainer.Entry> calisca =
 			itemsOf(after.getPackets(), CALISCA, "Inventory");
 		assertEquals(1, calisca.size());
-		assertTrue(calisca.get(0).BaseItem.contains("Ring_PREORDER"));
+		assertTrue(calisca.get(0).baseItem().orElse("").contains("Ring_PREORDER"));
 		assertEquals(RING_GUID,
 			serializedGuidsOf(after.getPackets(), CALISCA, "Inventory").get(0));
 
 		// Ownership actually transferred.
-		final ObjectPersistencePacket ring = packetOf(after.getPackets(), RING_GUID);
-		final ObjectPersistencePacket owner = packetOf(after.getPackets(), CALISCA);
-		assertEquals(owner.ObjectName, ring.Parent);
+		final SaveObject ring = packetOf(after.getPackets(), RING_GUID);
+		final SaveObject owner = packetOf(after.getPackets(), CALISCA);
+		assertEquals(owner.name(), ring.parent());
 
 		assertNoDuplicateObjectIDs(after.getPackets());
 	}
@@ -308,22 +291,23 @@ public class InventoryManagerTest extends TestHarness {
 			ELWYN, "PlayerInventory", PET_GUID, 1, ELWYN, "PlayerInventory", 7))));
 
 		DeserializedPackets after = deserialize(saveDir);
-		InventoryItem pet = itemsOf(after.getPackets(), ELWYN, "PlayerInventory").stream()
-			.filter(i -> i.BaseItem.contains("Astral_Piglet"))
+		ItemContainer.Entry pet = itemsOf(after.getPackets(), ELWYN, "PlayerInventory").stream()
+			.filter(i -> i.baseItem().orElse("").contains("Astral_Piglet"))
 			.findFirst().orElse(null);
 		assertNotNull(pet);
-		assertEquals(7, pet.uiSlot);
+		assertEquals(Integer.valueOf(7), pet.slot().get());
 
 		// Slot 0 is still the ring's, so asking for it must not collide.
 		assertTrue(new InventoryManager(saveDir).apply(singleton(new Change(
 			ELWYN, "PlayerInventory", PET_GUID, 1, ELWYN, "PlayerInventory", 0))));
 
 		after = deserialize(saveDir);
-		final List<InventoryItem> items =
+		final List<ItemContainer.Entry> items =
 			itemsOf(after.getPackets(), ELWYN, "PlayerInventory");
 		final Set<Integer> slots = new HashSet<>();
-		for (final InventoryItem item : items) {
-			assertTrue("two items claimed slot " + item.uiSlot, slots.add(item.uiSlot));
+		for (final ItemContainer.Entry item : items) {
+			final int slot = item.slot().orElse(-1);
+			assertTrue("two items claimed slot " + slot, slots.add(slot));
 		}
 	}
 
@@ -366,18 +350,18 @@ public class InventoryManagerTest extends TestHarness {
 
 		assertEquals("", equipmentSlot(after.getPackets(), ELWYN, 4));
 
-		final List<InventoryItem> items =
+		final List<ItemContainer.Entry> items =
 			itemsOf(after.getPackets(), ELWYN, "PlayerInventory");
 		assertEquals(2, items.size());
 
-		final InventoryItem ring = items.stream()
-			.filter(i -> i.BaseItem != null && i.BaseItem.contains("Ring_PREORDER"))
+		final ItemContainer.Entry ring = items.stream()
+			.filter(i -> i.baseItem().orElse("").contains("Ring_PREORDER"))
 			.findFirst().orElse(null);
 
 		assertNotNull("unequipped ring should be back in the pack", ring);
-		assertEquals(1, ring.stackSize);
-		assertEquals(1, ring.StackSize);
-		assertEquals(5, ring.uiSlot);
+		assertEquals(1, exactInt(ring, "stackSize"));
+		assertEquals(1, exactInt(ring, "StackSize"));
+		assertEquals(Integer.valueOf(5), ring.slot().get());
 		assertTrue(serializedGuidsOf(after.getPackets(), ELWYN, "PlayerInventory")
 			.contains(RING_GUID));
 
@@ -441,32 +425,32 @@ public class InventoryManagerTest extends TestHarness {
 		final DeserializedPackets after = deserialize(saveDir);
 
 		// The item is in the pack, with the stack size and tile we asked for.
-		final List<InventoryItem> items =
+		final List<ItemContainer.Entry> items =
 			itemsOf(after.getPackets(), ELWYN, "PlayerInventory");
 		assertEquals(3, items.size());
 
-		final InventoryItem beer = items.stream()
-			.filter(i -> i.BaseItem != null && i.BaseItem.contains("food_beer"))
+		final ItemContainer.Entry beer = items.stream()
+			.filter(i -> i.baseItem().orElse("").contains("food_beer"))
 			.findFirst().orElse(null);
 
 		assertNotNull("new item should be in the pack", beer);
-		assertEquals(3, beer.stackSize);
-		assertEquals(3, beer.StackSize);
-		assertEquals(6, beer.uiSlot);
+		assertEquals(3, exactInt(beer, "stackSize"));
+		assertEquals(3, exactInt(beer, "StackSize"));
+		assertEquals(Integer.valueOf(6), beer.slot().get());
 		assertTrue(serializedGuidsOf(after.getPackets(), ELWYN, "PlayerInventory")
 			.contains(guid));
 
 		// And it exists as a real object the GUIDLink can resolve.
-		final ObjectPersistencePacket packet = packetOf(after.getPackets(), guid);
-		assertEquals("Food_Beer(Clone)", packet.ObjectName);
+		final SaveObject packet = packetOf(after.getPackets(), guid);
+		assertEquals("Food_Beer(Clone)", packet.name());
 		assertEquals("assets/data/prefabs/items/consumables/food/food_beer.prefab"
-			, packet.PrefabResource);
-		assertEquals(packetOf(after.getPackets(), ELWYN).ObjectName, packet.Parent);
+			, packet.prefabResource());
+		assertEquals(packetOf(after.getPackets(), ELWYN).name(), packet.parent());
 
 		// Minimal component set: the prefab supplies the rest on load.
 		final List<String> componentTypes = new ArrayList<>();
-		for (final ComponentPersistencePacket component : packet.ComponentPackets) {
-			componentTypes.add(component.TypeString);
+		for (final Component component : packet.components()) {
+			componentTypes.add(component.type());
 		}
 
 		assertTrue(componentTypes.contains("InstanceID"));
@@ -480,41 +464,29 @@ public class InventoryManagerTest extends TestHarness {
 		// property objects with that template instead of copying them, writing
 		// the new GUID silently rewrites the template's InstanceID too and the
 		// game quietly drops both items on load.
-		for (final Property property : after.getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) continue;
-			final ObjectPersistencePacket item = (ObjectPersistencePacket) property.obj;
-			if (item.ObjectID == null || item.ComponentPackets == null) continue;
+		for (final SaveObject item : SaveModel.of(after).objects()) {
+			if (item.id() == null) continue;
 
-			for (final ComponentPersistencePacket component : item.ComponentPackets) {
-				if (component == null || !"InstanceID".equals(component.TypeString)) continue;
-				final Object instanceGuid = component.Variables.get("Guid");
-				assertEquals(
-					"InstanceID.Guid must match its own packet: " + item.ObjectName
-					, item.ObjectID.toLowerCase()
-					, String.valueOf(instanceGuid).toLowerCase());
-			}
+			item.component("InstanceID")
+				.flatMap(c -> c.get("Guid"))
+				.ifPresent(instanceGuid -> assertEquals(
+					"InstanceID.Guid must match its own packet: " + item.name()
+					, item.id().toLowerCase()
+					, String.valueOf(instanceGuid).toLowerCase()));
 		}
 	}
 
 	private String equipmentSlot (
 		final List<Property> packets, final String characterID, final int index) {
 
-		final Optional<ComponentPersistencePacket> equipment = EKUtils.findComponent(
-			packetOf(packets, characterID).ComponentPackets, "Equipment");
-		assertTrue(equipment.isPresent());
+		final Optional<ValueList> slots = packetOf(packets, characterID)
+			.component("Equipment")
+			.flatMap(e -> e.valueList("EquipmentSetSerialized"));
+		assertTrue(slots.isPresent());
 
-		final Object slots = equipment.get().Variables.get("EquipmentSetSerialized");
-		assertTrue(slots instanceof CSharpCollection);
-
-		int i = 0;
-		final Iterator iterator = ((CSharpCollection) slots).iterator();
-		while (iterator.hasNext()) {
-			final Object guid = iterator.next();
-			if (i++ != index) {
-				continue;
-			}
-
-			final String text = guid == null ? "" : guid.toString();
+		final List<String> guids = slots.get().strings();
+		if (index < guids.size()) {
+			final String text = guids.get(index);
 			return "00000000-0000-0000-0000-000000000000".equals(text) ? "" : text;
 		}
 
@@ -524,9 +496,8 @@ public class InventoryManagerTest extends TestHarness {
 
 	private void assertNoDuplicateObjectIDs (final List<Property> packets) {
 		final Set<String> seen = new HashSet<>();
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final String id = ((ObjectPersistencePacket) p.obj).ObjectID;
+		for (final SaveObject object : SaveModel.of(packets).objects()) {
+			final String id = object.id();
 			if (id != null) {
 				assertTrue("duplicate ObjectID " + id, seen.add(id));
 			}
@@ -537,22 +508,13 @@ public class InventoryManagerTest extends TestHarness {
 		throws IOException {
 
 		final DeserializedPackets deserialized = deserialize(saveDir);
+		final Optional<Property> entry = SaveModel.of(deserialized).object(ELWYN)
+			.flatMap(o -> o.component(component))
+			.flatMap(inv -> inv.variable("MaxItems"));
 
-		boolean updated = false;
-		for (final Property p : deserialized.getPackets()) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			if (!ELWYN.equalsIgnoreCase(((ObjectPersistencePacket) p.obj).ObjectID)) continue;
+		assertTrue(entry.isPresent());
+		assertTrue(Property.update(entry.get(), maxItems));
 
-			final Optional<Property> entry = SaveObject.of(p)
-				.flatMap(o -> o.component(component))
-				.flatMap(inv -> inv.variable("MaxItems"));
-
-			assertTrue(entry.isPresent());
-			assertTrue(Property.update(entry.get(), maxItems));
-			updated = true;
-		}
-
-		assertTrue(updated);
 		final File mobileObjects = new File(saveDir, "MobileObjects.save");
 		assertTrue(mobileObjects.delete());
 		assertTrue(mobileObjects.createNewFile());

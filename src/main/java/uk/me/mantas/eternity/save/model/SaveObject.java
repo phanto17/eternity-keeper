@@ -18,7 +18,9 @@
 
 package uk.me.mantas.eternity.save.model;
 
+import uk.me.mantas.eternity.game.ComponentPersistencePacket;
 import uk.me.mantas.eternity.game.ObjectPersistencePacket;
+import uk.me.mantas.eternity.serializer.TypePair;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
@@ -28,6 +30,7 @@ import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayPropert
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static uk.me.mantas.eternity.game.UnityEngine.Vector3;
 
@@ -82,6 +85,115 @@ public final class SaveObject {
 	/** The ObjectName of the object that owns this one, or {@code null}. */
 	public String parent () {
 		return text("Parent");
+	}
+
+	/** Prefab path stored on the object header, or {@code null}. */
+	public String prefabResource () {
+		return text("PrefabResource");
+	}
+
+	/** Parsed UUID header field, when present. */
+	public Optional<UUID> guid () {
+		return get("GUID")
+			.filter(value -> value instanceof UUID)
+			.map(value -> (UUID) value);
+	}
+
+	/** Starts building a new game object with standard header defaults. */
+	public static Builder builder (final String objectName, final UUID guid, final String levelName) {
+		return new Builder(objectName, guid, levelName);
+	}
+
+	/** Builds a game-accurate {@link SaveObject} packet without hand-assembling raw properties. */
+	public static final class Builder {
+		private final String objectName;
+		private final UUID guid;
+		private final String levelName;
+		private String prefabResource = "";
+		private boolean mobile = true;
+		private boolean global = false;
+		private boolean packed = false;
+		private boolean loadManually = false;
+		private String parent = "none";
+		private final List<ComplexProperty> components = new ArrayList<>();
+
+		Builder (final String objectName, final UUID guid, final String levelName) {
+			this.objectName = objectName;
+			this.guid = guid;
+			this.levelName = levelName;
+		}
+
+		public Builder prefabResource (final String prefabResource) {
+			this.prefabResource = prefabResource;
+			return this;
+		}
+
+		public Builder mobile (final boolean mobile) {
+			this.mobile = mobile;
+			return this;
+		}
+
+		public Builder global (final boolean global) {
+			this.global = global;
+			return this;
+		}
+
+		public Builder packed (final boolean packed) {
+			this.packed = packed;
+			return this;
+		}
+
+		public Builder loadManually (final boolean loadManually) {
+			this.loadManually = loadManually;
+			return this;
+		}
+
+		public Builder parent (final String parent) {
+			this.parent = parent;
+			return this;
+		}
+
+		public Builder component (final ComplexProperty component) {
+			this.components.add(component);
+			return this;
+		}
+
+		@SuppressWarnings("unchecked")
+		public SaveObject build () {
+			final ComplexProperty root = new ComplexProperty(
+				"Root", new TypePair(ObjectPersistencePacket.class, ComponentBuilder.TYPE_OPP));
+
+			root.properties.add(ComponentBuilder.field("ObjectName", String.class, objectName));
+			root.properties.add(ComponentBuilder.field("LevelName", String.class, levelName));
+			root.properties.add(ComponentBuilder.field("PrefabResource", String.class, prefabResource));
+			root.properties.add(ComponentBuilder.field("Mobile", boolean.class, mobile));
+			root.properties.add(ComponentBuilder.field("Global", boolean.class, global));
+			root.properties.add(ComponentBuilder.field("GUID", UUID.class, guid));
+			root.properties.add(ComponentBuilder.field("ObjectID", String.class, guid.toString()));
+			root.properties.add(zeroVector("Location"));
+			root.properties.add(zeroVector("Rotation"));
+			root.properties.add(ComponentBuilder.field("Packed", boolean.class, packed));
+			root.properties.add(ComponentBuilder.field("LoadManually", boolean.class, loadManually));
+			root.properties.add(ComponentBuilder.field("Parent", String.class, parent));
+
+			final SingleDimensionalArrayProperty componentPackets = new SingleDimensionalArrayProperty(
+				"ComponentPackets", new TypePair(ComponentPersistencePacket[].class, null));
+			componentPackets.elementType =
+				new TypePair(ComponentPersistencePacket.class, ComponentBuilder.TYPE_CPP);
+			componentPackets.lowerBound = 0;
+			componentPackets.items.addAll(components);
+			root.properties.add(componentPackets);
+
+			return new SaveObject(root);
+		}
+
+		private static ComplexProperty zeroVector (final String name) {
+			final ComplexProperty vector = new ComplexProperty(name, new TypePair(Vector3.class, null));
+			vector.properties.add(ComponentBuilder.field("x", float.class, 0f));
+			vector.properties.add(ComponentBuilder.field("y", float.class, 0f));
+			vector.properties.add(ComponentBuilder.field("z", float.class, 0f));
+			return vector;
+		}
 	}
 
 	public boolean isPlayer () {

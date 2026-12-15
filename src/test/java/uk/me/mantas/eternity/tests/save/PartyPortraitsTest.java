@@ -24,6 +24,7 @@ import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.save.PartyPortraits;
 import uk.me.mantas.eternity.save.PartyPortraits.Member;
+import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
@@ -86,7 +87,9 @@ public class PartyPortraitsTest extends TestHarness {
 	}
 
 	private ComplexProperty packet (final String objectName) {
-		return (ComplexProperty) EKUtils.findProperty(packets, objectName).get();
+		return SaveModel.of(packets).objects().stream()
+			.filter(o -> objectName.equalsIgnoreCase(o.name()))
+			.findFirst().get().property();
 	}
 
 	private static DictionaryProperty variables (final ComplexProperty packet, final String component) {

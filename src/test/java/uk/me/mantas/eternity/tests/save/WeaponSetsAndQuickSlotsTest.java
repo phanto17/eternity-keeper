@@ -23,28 +23,24 @@ import org.apache.commons.io.FileUtils;
 import org.junit.After;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.InventoryItem;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.InventoryManager;
 import uk.me.mantas.eternity.save.InventoryManager.Change;
 import uk.me.mantas.eternity.save.ItemCatalog;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.ItemContainer;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
+import uk.me.mantas.eternity.save.model.ValueList;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
-import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
-import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
-import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 import uk.me.mantas.eternity.tests.TestHarness;
-import uk.me.mantas.eternity.save.model.SaveObject;
 
 import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 
@@ -123,39 +119,27 @@ public class WeaponSetsAndQuickSlotsTest extends TestHarness {
 		return deserialized.get();
 	}
 
-	private static ObjectPersistencePacket packetOf (
-		final List<Property> packets, final String objectID) {
-
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) p.obj;
-			if (objectID.equalsIgnoreCase(packet.ObjectID)) {
-				return packet;
-			}
-		}
-
-		fail("no packet with ObjectID " + objectID);
-		return null;
+	private static SaveObject packetOf (final List<Property> packets, final String objectID) {
+		return SaveModel.of(packets).object(objectID)
+			.orElseThrow(() -> new AssertionError("no packet with ObjectID " + objectID));
 	}
 
-	private static List<String> guids (final Object collection) {
-		assertTrue(collection instanceof CSharpCollection);
+	private static List<String> guids (final Component component, final String variable) {
+		final Optional<ValueList> list = component.valueList(variable);
+		assertTrue(variable + " missing", list.isPresent());
 		final List<String> guids = new ArrayList<>();
-		for (final Iterator it = ((CSharpCollection) collection).iterator(); it.hasNext();) {
-			final Object guid = it.next();
-			final String text = guid == null ? "" : guid.toString();
+		for (final String text : list.get().strings()) {
 			guids.add("00000000-0000-0000-0000-000000000000".equals(text) ? "" : text);
 		}
 
 		return guids;
 	}
 
-	private static ComponentPersistencePacket component (
+	private static Component component (
 		final File saveDir, final String character, final String name) throws IOException {
 
-		final Optional<ComponentPersistencePacket> found = EKUtils.findComponent(
-			packetOf(deserialize(saveDir).getPackets(), character).ComponentPackets, name);
-
+		final Optional<Component> found = packetOf(deserialize(saveDir).getPackets(), character)
+			.component(name);
 		assertTrue(name + " missing", found.isPresent());
 		return found.get();
 	}
@@ -164,28 +148,26 @@ public class WeaponSetsAndQuickSlotsTest extends TestHarness {
 	private static List<String> weaponSets (final File saveDir, final String character)
 		throws IOException {
 
-		return guids(component(saveDir, character, "Equipment")
-			.Variables.get("WeaponSetsSerialized"));
+		return guids(component(saveDir, character, "Equipment"), "WeaponSetsSerialized");
 	}
 
 	private static List<String> carried (
 		final File saveDir, final String character, final String container)
 		throws IOException {
 
-		return guids(component(saveDir, character, container)
-			.Variables.get("SerializedItemList"));
+		return guids(component(saveDir, character, container), "SerializedItemList");
 	}
 
-	private static List<InventoryItem> entries (
+	private static List<ItemContainer.Entry> entries (
 		final File saveDir, final String character, final String container)
 		throws IOException {
 
-		final Object list = component(saveDir, character, container).Variables.get("ItemList");
-		assertTrue(list instanceof CSharpCollection);
+		final Optional<ItemContainer> bag = component(saveDir, character, container).itemContainer();
+		assertTrue(bag.isPresent());
 
-		final List<InventoryItem> items = new ArrayList<>();
-		for (final Iterator it = ((CSharpCollection) list).iterator(); it.hasNext();) {
-			items.add((InventoryItem) it.next());
+		final List<ItemContainer.Entry> items = new ArrayList<>();
+		for (int i = 0; i < bag.get().size(); i++) {
+			items.add(bag.get().entry(i));
 		}
 
 		return items;
@@ -204,17 +186,12 @@ public class WeaponSetsAndQuickSlotsTest extends TestHarness {
 		throws IOException {
 
 		final DeserializedPackets deserialized = deserialize(saveDir);
-		for (final Property p : deserialized.getPackets()) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			if (!character.equalsIgnoreCase(((ObjectPersistencePacket) p.obj).ObjectID)) continue;
+		final Optional<Property> entry = SaveModel.of(deserialized).object(character)
+			.flatMap(o -> o.component(container))
+			.flatMap(inv -> inv.variable("MaxItems"));
 
-			final Optional<Property> entry = SaveObject.of(p)
-				.flatMap(o -> o.component(container))
-				.flatMap(inv -> inv.variable("MaxItems"));
-
-			assertTrue(entry.isPresent());
-			assertTrue(Property.update(entry.get(), maxItems));
-		}
+		assertTrue(entry.isPresent());
+		assertTrue(Property.update(entry.get(), maxItems));
 
 		deserialized.replace(new File(saveDir, "MobileObjects.save"));
 	}
@@ -451,7 +428,7 @@ public class WeaponSetsAndQuickSlotsTest extends TestHarness {
 			new Change(ELWYN, "PlayerInventory", RING, 1, ELWYN, "QuickbarInventory", 3))));
 
 		assertEquals(Arrays.asList(RING), carried(saveDir, ELWYN, "QuickbarInventory"));
-		assertEquals(3, entries(saveDir, ELWYN, "QuickbarInventory").get(0).uiSlot);
+		assertEquals(Integer.valueOf(3), entries(saveDir, ELWYN, "QuickbarInventory").get(0).slot().get());
 		assertFalse(carried(saveDir, ELWYN, "PlayerInventory").contains(RING));
 	}
 
@@ -465,12 +442,12 @@ public class WeaponSetsAndQuickSlotsTest extends TestHarness {
 			new Change(ELWYN, "QuickbarInventory", PET, 1, CALISCA, "QuickbarInventory", 2))));
 
 		assertEquals(Arrays.asList(PET), carried(saveDir, CALISCA, "QuickbarInventory"));
-		assertEquals(2, entries(saveDir, CALISCA, "QuickbarInventory").get(0).uiSlot);
+		assertEquals(Integer.valueOf(2), entries(saveDir, CALISCA, "QuickbarInventory").get(0).slot().get());
 
 		// Whoever carries it owns its packet.
 		final DeserializedPackets after = deserialize(saveDir);
-		assertEquals(packetOf(after.getPackets(), CALISCA).ObjectName
-			, packetOf(after.getPackets(), PET).Parent);
+		assertEquals(packetOf(after.getPackets(), CALISCA).name()
+			, packetOf(after.getPackets(), PET).parent());
 	}
 
 	private static Change mint (
@@ -504,11 +481,11 @@ public class WeaponSetsAndQuickSlotsTest extends TestHarness {
 			, new Change(ELWYN, "QuickbarInventory", RING, 1, ELWYN, "PlayerInventory", 5))));
 
 		final List<String> quick = carried(saveDir, ELWYN, "QuickbarInventory");
-		final List<InventoryItem> slots = entries(saveDir, ELWYN, "QuickbarInventory");
-		assertEquals(3, slots.get(quick.indexOf(wine)).uiSlot);
+		final List<ItemContainer.Entry> slots = entries(saveDir, ELWYN, "QuickbarInventory");
+		assertEquals(Integer.valueOf(3), slots.get(quick.indexOf(wine)).slot().get());
 
 		final List<String> pack = carried(saveDir, ELWYN, "PlayerInventory");
-		assertEquals(5, entries(saveDir, ELWYN, "PlayerInventory").get(pack.indexOf(RING)).uiSlot);
+		assertEquals(Integer.valueOf(5), entries(saveDir, ELWYN, "PlayerInventory").get(pack.indexOf(RING)).slot().get());
 	}
 
 	@Test
@@ -544,7 +521,7 @@ public class WeaponSetsAndQuickSlotsTest extends TestHarness {
 		assertTrue(new InventoryManager(saveDir).apply(Arrays.asList(
 			new Change(ELWYN, "StashInventory", beer, 7), split)));
 
-		assertEquals(5, entries(saveDir, ELWYN, "QuickbarInventory").get(0).stackSize);
-		assertEquals(7, entries(saveDir, ELWYN, "StashInventory").get(0).stackSize);
+		assertEquals(5, entries(saveDir, ELWYN, "QuickbarInventory").get(0).stackSize());
+		assertEquals(7, entries(saveDir, ELWYN, "StashInventory").get(0).stackSize());
 	}
 }

@@ -20,9 +20,9 @@ package uk.me.mantas.eternity.save;
 
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
-import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
 
 import javax.imageio.ImageIO;
@@ -81,29 +81,25 @@ public final class PartyPortraits {
 	 */
 	public static List<Member> members (final List<Property> packets) {
 		final List<Member> members = new ArrayList<>();
-		for (final Property packet : packets) {
-			if (!(packet.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final Optional<DictionaryProperty> ai = variables(packet, "PartyMemberAI");
+		for (final SaveObject object : SaveModel.of(packets).objects()) {
+			final Optional<Component> ai = object.component("PartyMemberAI");
 			if (!ai.isPresent()) {
 				continue;
 			}
 
-			final Object slot = value(ai.get(), "AssignedSlot");
-			final Object active = value(ai.get(), "IsActiveInParty");
-			if (!(slot instanceof Integer) || !Boolean.TRUE.equals(active)) {
+			final Optional<Integer> slot = ai.get().getInt("AssignedSlot");
+			final boolean active = ai.get().getBoolean("IsActiveInParty").orElse(false);
+			if (!slot.isPresent() || !active) {
 				continue;
 			}
 
-			final int assigned = (Integer) slot;
+			final int assigned = slot.get();
 			if (assigned < 0 || assigned >= PARTY_SIZE) {
 				continue;
 			}
 
-			final String objectName = EKUtils.unwrapPacket(packet).ObjectName;
-			members.add(new Member(objectName, assigned, smallPortrait(packet, objectName)));
+			final String objectName = object.name();
+			members.add(new Member(objectName, assigned, smallPortrait(object, objectName)));
 		}
 
 		members.sort(Comparator.comparingInt(member -> member.slot));
@@ -193,13 +189,13 @@ public final class PartyPortraits {
 
 	// An empty path means the game works the portrait out from who the
 	// companion is (Portrait.Start()); the files follow the companion's name.
-	private static String smallPortrait (final Property packet, final String objectName) {
-		final Object stored = variables(packet, "Portrait")
-			.map(portrait -> value(portrait, "m_textureSmallPath"))
-			.orElse(null);
+	private static String smallPortrait (final SaveObject object, final String objectName) {
+		final String stored = object.component("Portrait")
+			.flatMap(portrait -> portrait.getString("m_textureSmallPath"))
+			.orElse("");
 
-		if (stored instanceof String && !((String) stored).isEmpty()) {
-			return (String) stored;
+		if (!stored.isEmpty()) {
+			return stored;
 		}
 
 		if (objectName == null || !objectName.startsWith("Companion_")) {
@@ -214,15 +210,5 @@ public final class PartyPortraits {
 			.orElse(EKUtils.extractCharacterName(objectName).toLowerCase(Locale.ROOT).replace(" ", "_"));
 
 		return String.format(COMPANION_PORTRAIT, name);
-	}
-
-	private static Optional<DictionaryProperty> variables (final Property packet, final String component) {
-		return SaveObject.of(packet)
-			.flatMap(object -> object.component(component))
-			.flatMap(found -> found.property().<DictionaryProperty>findProperty("Variables"));
-	}
-
-	private static Object value (final DictionaryProperty variables, final String key) {
-		return variables.<Property>findEntry(key).map(property -> property.obj).orElse(null);
 	}
 }

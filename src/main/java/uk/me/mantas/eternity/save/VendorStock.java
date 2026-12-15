@@ -21,13 +21,15 @@ package uk.me.mantas.eternity.save;
 
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Logger;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.InventoryItem;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
+import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
+import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
+import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 
 import java.io.BufferedInputStream;
 import java.io.File;
@@ -37,10 +39,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -288,67 +287,62 @@ public class VendorStock {
 
 	/** The stores among one file's packets, in the file's order. */
 	public static List<Vendor> vendorsIn (final String file, final List<Property> packets) {
-		final Map<String, ObjectPersistencePacket> byId = new HashMap<>();
-		final List<ObjectPersistencePacket> stores = new ArrayList<>();
+		final SaveModel save = SaveModel.of(packets);
+		final List<Vendor> vendors = new ArrayList<>();
 
-		for (final Property property : packets) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
+		for (final SaveObject object : save.objects()) {
+			final Optional<Component> store = object.component(STORE);
+			if (!store.isPresent()) {
 				continue;
 			}
 
-			final ObjectPersistencePacket packet = EKUtils.unwrapPacket(property);
-			if (packet.ObjectID != null) {
-				byId.put(packet.ObjectID.toLowerCase(), packet);
-			}
-
-			if (packet.ComponentPackets != null
-				&& EKUtils.findComponent(packet.ComponentPackets, STORE).isPresent()) {
-
-				stores.add(packet);
-			}
-		}
-
-		final List<Vendor> vendors = new ArrayList<>();
-		for (final ObjectPersistencePacket packet : stores) {
-			final ComponentPersistencePacket store =
-				EKUtils.findComponent(packet.ComponentPackets, STORE).get();
-
-			final List<Object> entries = list(store.Variables.get("ItemList"));
-			final List<Object> guids = list(store.Variables.get("SerializedItemList"));
-			final List<Item> items = new ArrayList<>();
+			final List<Property> entries = store.get().collection("ItemList")
+				.map(list -> list.items)
+				.orElse(Collections.emptyList());
+			final List<Property> guids = store.get().collection("SerializedItemList")
+				.map(list -> list.items)
+				.orElse(Collections.emptyList());
+			final List<Item> items = new ArrayList<>(guids.size());
 
 			for (int i = 0; i < guids.size(); i++) {
-				final String guid = String.valueOf(guids.get(i));
-				final ObjectPersistencePacket itemPacket = byId.get(guid.toLowerCase());
-				final InventoryItem entry = i < entries.size() && entries.get(i) instanceof InventoryItem
-					? (InventoryItem) entries.get(i)
+				final Property guidProp = guids.get(i);
+				final Object rawGuid = guidProp instanceof SimpleProperty
+					? ((SimpleProperty) guidProp).value
+					: null;
+				final String guid = String.valueOf(rawGuid);
+				final Optional<SaveObject> itemPacket = save.object(guid);
+
+				final Property rawEntry = i < entries.size() ? Property.resolve(entries.get(i)) : null;
+				final ComplexProperty entry = rawEntry instanceof ComplexProperty
+					? (ComplexProperty) rawEntry
 					: null;
 
-				final String prefab = entry != null && entry.BaseItem != null
-					? fileName(entry.BaseItem)
-					: itemPacket != null ? objectPrefab(itemPacket.ObjectName) : null;
+				final String baseItem = entry != null ? stringField(entry, "BaseItem") : null;
+				final String prefab = baseItem != null
+					? fileName(baseItem)
+					: itemPacket.map(item -> objectPrefab(item.name())).orElse(null);
 
 				items.add(new Item(
 					i
 					, guid
 					, prefab
-					, entry == null ? 1 : entry.stackSize
-					, entry != null && entry.Original
-					, itemPacket != null));
+					, entry == null ? 1 : intField(entry, "stackSize", 1)
+					, entry != null && boolField(entry, "Original")
+					, itemPacket.isPresent()));
 			}
 
-			final String level = packet.LevelName == null || packet.LevelName.isEmpty()
+			final String level = object.levelName() == null || object.levelName().isEmpty()
 				? EKUtils.removeExtension(file)
-				: packet.LevelName;
+				: object.levelName();
 
 			vendors.add(new Vendor(
 				file
-				, packet.ObjectID
-				, packet.ObjectName
+				, object.id()
+				, object.name()
 				, level
-				, !Boolean.TRUE.equals(store.Variables.get("m_firstTime"))
-				, sellMultiplier(number(store.Variables.get("sellMultiplier"), 1.5f))
-				, buyMultiplier(number(store.Variables.get("buyMultiplier"), 0.2f))
+				, !store.get().getBoolean("m_firstTime").orElse(false)
+				, sellMultiplier(store.get().getFloat("sellMultiplier").orElse(1.5f))
+				, buyMultiplier(store.get().getFloat("buyMultiplier").orElse(0.2f))
 				, items));
 		}
 
@@ -398,8 +392,25 @@ public class VendorStock {
 		return stored >= 1f ? stored / 10f : stored;
 	}
 
-	private static float number (final Object value, final float fallback) {
-		return value instanceof Number ? ((Number) value).floatValue() : fallback;
+	private static String stringField (final ComplexProperty entry, final String name) {
+		return Property.find(entry, name)
+			.filter(p -> p instanceof SimpleProperty && ((SimpleProperty) p).value instanceof String)
+			.map(p -> (String) ((SimpleProperty) p).value)
+			.orElse(null);
+	}
+
+	private static int intField (final ComplexProperty entry, final String name, final int fallback) {
+		return Property.find(entry, name)
+			.filter(p -> p instanceof SimpleProperty && ((SimpleProperty) p).value instanceof Number)
+			.map(p -> ((Number) ((SimpleProperty) p).value).intValue())
+			.orElse(fallback);
+	}
+
+	private static boolean boolField (final ComplexProperty entry, final String name) {
+		return Property.find(entry, name)
+			.filter(p -> p instanceof SimpleProperty)
+			.map(p -> Boolean.TRUE.equals(((SimpleProperty) p).value))
+			.orElse(false);
 	}
 
 	private static String fileName (final String path) {
@@ -409,16 +420,5 @@ public class VendorStock {
 
 	private static String objectPrefab (final String objectName) {
 		return objectName == null ? null : objectName.split("\\(")[0];
-	}
-
-	private static List<Object> list (final Object collection) {
-		final List<Object> out = new ArrayList<>();
-		if (collection instanceof CSharpCollection) {
-			for (final Iterator<?> it = ((CSharpCollection) collection).iterator(); it.hasNext();) {
-				out.add(it.next());
-			}
-		}
-
-		return out;
 	}
 }

@@ -21,16 +21,16 @@ package uk.me.mantas.eternity.tests.save;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
 import uk.me.mantas.eternity.game.GenericAbility.AbilityType;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.AbilityManager;
 import uk.me.mantas.eternity.save.AbilityManager.Change;
 import uk.me.mantas.eternity.save.AbilityManager.NewAbility;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
+import uk.me.mantas.eternity.save.model.ValueList;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
-import uk.me.mantas.eternity.serializer.properties.Property;
 import uk.me.mantas.eternity.tests.TestHarness;
 
 import java.io.File;
@@ -39,7 +39,6 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 
@@ -86,24 +85,17 @@ public class AbilityManagerTest extends TestHarness {
 		return deserialized.get();
 	}
 
-	private List<ObjectPersistencePacket> abilitiesOf (
+	private List<SaveObject> abilitiesOf (
 		final DeserializedPackets packets, final String ownerName) {
 
-		final List<ObjectPersistencePacket> owned = new ArrayList<>();
-		for (final Property property : packets.getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
+		final List<SaveObject> owned = new ArrayList<>();
+		for (final SaveObject packet : SaveModel.of(packets).objects()) {
+			if (!ownerName.equals(packet.parent())) {
 				continue;
 			}
 
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (!ownerName.equals(packet.Parent) || packet.ComponentPackets == null) {
-				continue;
-			}
-
-			for (final ComponentPersistencePacket component : packet.ComponentPackets) {
-				if (component != null && component.Variables != null
-					&& component.Variables.containsKey("EffectType")) {
-
+			for (final Component component : packet.components()) {
+				if (component.variable("EffectType").isPresent()) {
 					owned.add(packet);
 					break;
 				}
@@ -116,68 +108,27 @@ public class AbilityManagerTest extends TestHarness {
 	private List<String> talentsOf (
 		final DeserializedPackets packets, final String objectID) {
 
-		final List<String> talents = new ArrayList<>();
-		for (final Property property : packets.getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (!objectID.equalsIgnoreCase(packet.ObjectID)
-				|| packet.ComponentPackets == null) {
-
-				continue;
-			}
-
-			for (final ComponentPersistencePacket component : packet.ComponentPackets) {
-				if (component == null || component.Variables == null
-					|| !"CharacterStats".equals(component.TypeString)) {
-
-					continue;
-				}
-
-				final Object list = component.Variables.get("m_serializedTalents");
-				if (list instanceof CSharpCollection) {
-					final Iterator iterator = ((CSharpCollection) list).iterator();
-					while (iterator.hasNext()) {
-						talents.add(String.valueOf(iterator.next()));
-					}
-				}
-			}
-		}
-
-		return talents;
+		return SaveModel.of(packets).object(objectID)
+			.flatMap(o -> o.component("CharacterStats"))
+			.flatMap(stats -> stats.valueList("m_serializedTalents"))
+			.map(ValueList::strings)
+			.orElseGet(ArrayList::new);
 	}
 
-	private Optional<ObjectPersistencePacket> named (
+	private Optional<SaveObject> named (
 		final DeserializedPackets packets, final String objectName) {
 
-		for (final Property property : packets.getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (objectName.equals(packet.ObjectName)) {
-				return Optional.of(packet);
-			}
-		}
-
-		return Optional.empty();
+		return SaveModel.of(packets).objects().stream()
+			.filter(packet -> objectName.equals(packet.name()))
+			.findFirst();
 	}
 
 	private static Object variable (
-		final ObjectPersistencePacket packet, final String type, final String name) {
+		final SaveObject packet, final String type, final String name) {
 
-		for (final ComponentPersistencePacket component : packet.ComponentPackets) {
-			if (component != null && type.equals(component.TypeString)
-				&& component.Variables != null) {
-
-				return component.Variables.get(name);
-			}
-		}
-
-		return null;
+		return packet.component(type)
+			.flatMap(c -> c.get(name))
+			.orElse(null);
 	}
 
 	@Test
@@ -193,10 +144,10 @@ public class AbilityManagerTest extends TestHarness {
 		final DeserializedPackets after = deserialize(saveDir);
 		assertEquals(total - 1, after.getPackets().size());
 
-		final List<ObjectPersistencePacket> remaining = abilitiesOf(after, "Player_Elwyn");
+		final List<SaveObject> remaining = abilitiesOf(after, "Player_Elwyn");
 		assertEquals(4, remaining.size());
-		for (final ObjectPersistencePacket packet : remaining) {
-			assertNotEquals(KNOCKDOWN_GUID, packet.ObjectID);
+		for (final SaveObject packet : remaining) {
+			assertNotEquals(KNOCKDOWN_GUID, packet.id());
 		}
 
 		// Calisca has a KnockDown of her own; removing his must not touch hers.
@@ -223,19 +174,19 @@ public class AbilityManagerTest extends TestHarness {
 		assertEquals(total + 1, after.getPackets().size());
 		assertEquals(6, abilitiesOf(after, "Player_Elwyn").size());
 
-		final Optional<ObjectPersistencePacket> minted = named(after, "Fireball(Clone)");
+		final Optional<SaveObject> minted = named(after, "Fireball(Clone)");
 		assertTrue(minted.isPresent());
 
-		final ObjectPersistencePacket packet = minted.get();
-		assertEquals("Player_Elwyn", packet.Parent);
-		assertEquals(FIREBALL.path, packet.PrefabResource);
-		assertEquals(packet.ObjectID, packet.GUID.toString());
+		final SaveObject packet = minted.get();
+		assertEquals("Player_Elwyn", packet.parent());
+		assertEquals(FIREBALL.path, packet.prefabResource());
+		assertEquals(packet.id(), packet.guid().get().toString());
 
 		// The component class is not interchangeable: a spell has to be written
 		// as a GenericSpell or the game applies none of its state.
 		assertEquals(ELWYN, String.valueOf(variable(packet, "GenericSpell", "Owner")));
 		assertEquals(AbilityType.Spell, variable(packet, "GenericSpell", "EffectType"));
-		assertEquals(packet.GUID, variable(packet, "InstanceID", "Guid"));
+		assertEquals(packet.guid().get(), variable(packet, "InstanceID", "Guid"));
 	}
 
 	@Test
@@ -248,21 +199,16 @@ public class AbilityManagerTest extends TestHarness {
 		// Every object identifies itself by its own ObjectID. Sharing a
 		// template's Property objects instead of copying them silently rewrote
 		// the template's GUID, and the game then dropped both objects.
-		for (final Property property : deserialize(saveDir).getPackets()) {
-			if (!(property.obj instanceof ObjectPersistencePacket)) {
-				continue;
-			}
-
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) property.obj;
-			if (packet.ComponentPackets == null || packet.ObjectID == null) {
+		for (final SaveObject packet : SaveModel.of(deserialize(saveDir)).objects()) {
+			if (packet.id() == null) {
 				continue;
 			}
 
 			final Object guid = variable(packet, "InstanceID", "Guid");
 			if (guid != null) {
 				assertEquals(
-					"InstanceID of " + packet.ObjectName
-					, packet.ObjectID.toLowerCase(), String.valueOf(guid).toLowerCase());
+					"InstanceID of " + packet.name()
+					, packet.id().toLowerCase(), String.valueOf(guid).toLowerCase());
 			}
 		}
 	}
@@ -284,11 +230,11 @@ public class AbilityManagerTest extends TestHarness {
 		// CharacterStats.Restored rebuilds a character's abilities from the
 		// objects already in the save and never re-runs GenericTalent.Purchase,
 		// so the granted ability has to be minted here or it never exists.
-		final Optional<ObjectPersistencePacket> granted =
+		final Optional<SaveObject> granted =
 			named(after, "Cautious_Attack(Clone)");
 
 		assertTrue(granted.isPresent());
-		assertEquals("Player_Elwyn", granted.get().Parent);
+		assertEquals("Player_Elwyn", granted.get().parent());
 		assertEquals(
 			AbilityType.Talent, variable(granted.get(), "GenericAbility", "EffectType"));
 	}
@@ -338,7 +284,7 @@ public class AbilityManagerTest extends TestHarness {
 		assertTrue(new AbilityManager(saveDir).apply(Collections.singletonList(
 			Change.addAbility(ELWYN, FIREBALL))));
 
-		final Optional<ObjectPersistencePacket> minted =
+		final Optional<SaveObject> minted =
 			named(deserialize(saveDir), "Fireball(Clone)");
 
 		assertTrue(minted.isPresent());
@@ -358,7 +304,7 @@ public class AbilityManagerTest extends TestHarness {
 				, Collections.emptyList()
 				, Collections.singletonMap("Athletics", 2)))));
 
-		final Optional<ObjectPersistencePacket> elwyn =
+		final Optional<SaveObject> elwyn =
 			named(deserialize(saveDir), "Player_Elwyn");
 
 		assertTrue(elwyn.isPresent());

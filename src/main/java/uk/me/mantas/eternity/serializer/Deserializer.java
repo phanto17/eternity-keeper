@@ -384,7 +384,9 @@ public class Deserializer {
 	}
 
 	private void parseSimpleProperty (final SimpleProperty property) throws IOException {
-		property.value = readValue(property.type.type);
+		final Object value = readValue(property.type.type);
+		property.value = value;
+		property.obj = value;
 	}
 
 	private Object readValue (final Class<?> expectedType) throws IOException {

@@ -22,14 +22,15 @@ package uk.me.mantas.eternity.tests.save;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.InventoryItem;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.VendorManager;
 import uk.me.mantas.eternity.save.VendorManager.Entry;
 import uk.me.mantas.eternity.save.VendorManager.Removal;
 import uk.me.mantas.eternity.save.VendorStock;
 import uk.me.mantas.eternity.save.VendorStock.Vendor;
-import uk.me.mantas.eternity.serializer.CSharpCollection;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.ItemContainer;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.SharpSerializer;
@@ -41,14 +42,12 @@ import uk.me.mantas.eternity.serializer.properties.Property;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 import uk.me.mantas.eternity.tests.TestHarness;
-import uk.me.mantas.eternity.save.model.SaveModel;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 
@@ -78,15 +77,12 @@ public class VendorManagerTest extends TestHarness {
 	}
 
 	private static List<Integer> slots (final File file, final String store) throws IOException {
-		final ObjectPersistencePacket packet = EKUtils.unwrapPacket(
-			SaveModel.of(packets(file)).object(store).get().property());
+		final ItemContainer bag = SaveModel.of(packets(file)).object(store).get()
+			.component("Store").flatMap(Component::itemContainer).get();
 
 		final List<Integer> slots = new ArrayList<>();
-		final Object items = EKUtils.findComponent(packet.ComponentPackets, "Store").get()
-			.Variables.get("ItemList");
-
-		for (final Iterator it = ((CSharpCollection) items).iterator(); it.hasNext();) {
-			slots.add(((InventoryItem) it.next()).uiSlot);
+		for (int i = 0; i < bag.size(); i++) {
+			slots.add(bag.entry(i).slot().orElse(0));
 		}
 
 		return slots;
@@ -264,7 +260,8 @@ public class VendorManagerTest extends TestHarness {
 
 		final DeserializedPackets before = packets(hall);
 		final List<Property> kept = new ArrayList<>(before.getPackets());
-		assertTrue(kept.removeIf(p -> TRAP_ARROW.equalsIgnoreCase(EKUtils.unwrapPacket(p).ObjectID)));
+		assertTrue(kept.removeIf(p ->
+			SaveObject.of(p).map(o -> TRAP_ARROW.equalsIgnoreCase(o.id())).orElse(false)));
 		assertTrue(Property.update(before.getCount(), kept.size()));
 		// Damage the writer would refuse as an edit, so it is put together in
 		// memory: judged against itself as it stands.

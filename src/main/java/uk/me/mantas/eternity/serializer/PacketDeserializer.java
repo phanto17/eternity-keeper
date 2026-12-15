@@ -20,7 +20,6 @@ package uk.me.mantas.eternity.serializer;
 
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.serializer.properties.Property;
-import uk.me.mantas.eternity.serializer.properties.ReferenceTargetProperty;
 import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 
 import java.io.File;
@@ -51,10 +50,6 @@ public class PacketDeserializer {
 
 	public PacketDeserializer (final String filename) throws FileNotFoundException {
 		this(new File(filename));
-	}
-
-	public Optional<Property> followReference (final ReferenceTargetProperty property) {
-		return deserializer.followReference(property);
 	}
 
 	/**

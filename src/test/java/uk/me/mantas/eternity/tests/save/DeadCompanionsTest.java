@@ -27,16 +27,14 @@ import org.json.JSONObject;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Settings;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.SavedGameOpener;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
-import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
-import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 import uk.me.mantas.eternity.tests.TestHarness;
-import uk.me.mantas.eternity.save.model.SaveObject;
 
 import java.io.File;
 import java.io.IOException;
@@ -75,17 +73,12 @@ public class DeadCompanionsTest extends TestHarness {
 		assertTrue(deserialized.isPresent());
 
 		boolean updated = false;
-		for (final Property p : deserialized.get().getPackets()) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) p.obj;
-			if (packet.ObjectName == null || !packet.ObjectName.startsWith("InGameGlobal")) {
-				continue;
-			}
-
-			final Optional<Property> entry = SaveObject.of(p)
-				.flatMap(o -> o.component("GlobalVariables"))
-				.flatMap(g -> g.variable("m_data"))
-				.flatMap(d -> ((DictionaryProperty) d).findEntry(flag));
+		final Optional<SaveObject> global = SaveModel.of(deserialized.get()).inGameGlobal();
+		if (global.isPresent()) {
+			final Optional<Property> entry = global.get()
+				.component("GlobalVariables")
+				.flatMap(g -> g.dictionary("m_data"))
+				.flatMap(d -> d.findEntry(flag));
 
 			assertTrue("flag " + flag + " not present in fixture globals", entry.isPresent());
 			assertTrue(Property.update(entry.get(), value));

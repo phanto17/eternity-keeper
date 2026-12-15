@@ -24,17 +24,16 @@ import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.game.AIController.AISummonType;
 import uk.me.mantas.eternity.game.AIController.AggressionType;
 import uk.me.mantas.eternity.game.CompanionNames.Companions;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.ComponentBuilder;
+import uk.me.mantas.eternity.save.model.GuidList;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
-import uk.me.mantas.eternity.serializer.TypePair;
 import uk.me.mantas.eternity.serializer.WriteRefusedException;
-import uk.me.mantas.eternity.serializer.properties.*;
+import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
+import uk.me.mantas.eternity.serializer.properties.Property;
 
 import java.io.File;
 import java.io.IOException;
@@ -105,9 +104,9 @@ public class PartyManager {
 			return false;
 		}
 
-		final Optional<CollectionProperty> storedGuids =
+		final Optional<GuidList> storedGuids =
 			findStrongholdList(save, "SerializedStoredGuids");
-		final Optional<CollectionProperty> storedAnimalGuids =
+		final Optional<GuidList> storedAnimalGuids =
 			findStrongholdList(save, "SerializedStoredAnimalCompanionGuids");
 
 		if (!storedGuids.isPresent()) {
@@ -190,8 +189,8 @@ public class PartyManager {
 		final List<Property> packets
 		, final SaveObject character
 		, final SaveObject player
-		, final CollectionProperty storedGuids
-		, final CollectionProperty storedAnimalGuids
+		, final GuidList storedGuids
+		, final GuidList storedAnimalGuids
 		, final Deque<Anchor> vacatedSpots) throws WriteRefusedException {
 
 		final Optional<Component> ai = character.component("PartyMemberAI");
@@ -210,7 +209,7 @@ public class PartyManager {
 
 		character.add(buildAIPackageController(AISummonType.NotSummoned, null));
 
-		final int rosterIndex = storedGuids.items.size();
+		final int rosterIndex = storedGuids.size();
 		final Vector3 spot = new Vector3();
 		spot.x = STRONGHOLD_X + (rosterIndex % 3) * 1.2f;
 		spot.y = STRONGHOLD_Y;
@@ -239,7 +238,7 @@ public class PartyManager {
 		final UUID recordGuid = UUID.randomUUID();
 		packets.add(buildStoredRecord(
 			recordGuid, character, player.levelName(), animalGuid, true));
-		addGuidToList(storedGuids, recordGuid);
+		storedGuids.add(recordGuid.toString());
 
 		return true;
 	}
@@ -249,7 +248,7 @@ public class PartyManager {
 		, final SaveObject pet
 		, final SaveObject owner
 		, final String currentLevel
-		, final CollectionProperty storedAnimalGuids
+		, final GuidList storedAnimalGuids
 		, final Vector3 ownerSpot) throws WriteRefusedException {
 
 		final Optional<Component> ai = pet.component("PartyMemberAI");
@@ -272,7 +271,7 @@ public class PartyManager {
 		final UUID recordGuid = UUID.randomUUID();
 		packets.add(buildStoredRecord(
 			recordGuid, pet, currentLevel, ZERO_GUID, false));
-		addGuidToList(storedAnimalGuids, recordGuid);
+		storedAnimalGuids.add(recordGuid.toString());
 
 		return UUID.fromString(pet.id());
 	}
@@ -283,8 +282,8 @@ public class PartyManager {
 		final List<Property> packets
 		, final SaveObject character
 		, final SaveObject player
-		, final CollectionProperty storedGuids
-		, final CollectionProperty storedAnimalGuids
+		, final GuidList storedGuids
+		, final GuidList storedAnimalGuids
 		, final Anchor vacated) throws WriteRefusedException {
 
 		final int slot = firstFreeSlot(packets);
@@ -325,7 +324,7 @@ public class PartyManager {
 				.map(guid -> (UUID) guid);
 
 			packets.remove(record.get().property());
-			removeGuidFromList(storedGuids, record.get().id());
+			storedGuids.remove(record.get().id());
 
 			if (animalGuid.isPresent() && !ZERO_GUID.equals(animalGuid.get())) {
 				recruitAnimalCompanion(packets, animalGuid.get().toString()
@@ -344,7 +343,7 @@ public class PartyManager {
 		, final int ownerSlot
 		, final String levelName
 		, final Vector3 ownerSpot
-		, final CollectionProperty storedAnimalGuids) throws WriteRefusedException {
+		, final GuidList storedAnimalGuids) throws WriteRefusedException {
 
 		final Optional<SaveObject> animal = SaveModel.of(packets).objects().stream()
 			.filter(object -> animalID.equals(object.id()) && !isStoredRecord(object))
@@ -373,7 +372,7 @@ public class PartyManager {
 		if (animalRecord.isPresent()) {
 			packets.remove(animalRecord.get().property());
 			if (storedAnimalGuids != null) {
-				removeGuidFromList(storedAnimalGuids, animalRecord.get().id());
+				storedAnimalGuids.remove(animalRecord.get().id());
 			}
 		}
 	}
@@ -456,82 +455,26 @@ public class PartyManager {
 		, final UUID animalGuid
 		, final boolean hasRested) {
 
-		final ComplexProperty root = new ComplexProperty(
-			"Root", new TypePair(ObjectPersistencePacket.class, ComponentBuilder.TYPE_OPP));
-
-		root.properties.add(field("ObjectName", String.class,
-			character.name() + "_stored"));
-		root.properties.add(field("LevelName", String.class, currentLevel));
-		root.properties.add(field("PrefabResource", String.class, ""));
-		root.properties.add(field("Mobile", boolean.class, true));
-		root.properties.add(field("Global", boolean.class, false));
-		root.properties.add(field("GUID", UUID.class, recordGuid));
-		root.properties.add(field("ObjectID", String.class, recordGuid.toString()));
-		root.properties.add(zeroVector("Location"));
-		root.properties.add(zeroVector("Rotation"));
-		root.properties.add(field("Packed", boolean.class, false));
-		root.properties.add(field("LoadManually", boolean.class, false));
-		root.properties.add(field("Parent", String.class, "none"));
-
-		final SingleDimensionalArrayProperty components =
-			new SingleDimensionalArrayProperty(
-				"ComponentPackets"
-				, new TypePair(ComponentPersistencePacket[].class, null));
-		components.elementType =
-			new TypePair(ComponentPersistencePacket.class, ComponentBuilder.TYPE_CPP);
-		components.lowerBound = 0;
-
-		components.items.add(ComponentBuilder.of("InstanceID")
-			.guid("Guid", recordGuid)
-			.build());
-
-		components.items.add(ComponentBuilder.of("Persistence")
-			.bool("m_objDestroyed", false)
-			.bool("IsActive", true)
-			.bool("UnloadsBetweenLevels", false)
-			.build());
-
-		components.items.add(ComponentBuilder.of("StoredCharacterInfo")
-			.text("m_portraitSmallPath", smallPortraitPath(character))
-			.emptyGuidList("AttachedObjects")
-			.constant("NamedCompanion", namedCompanion(character), TYPE_COMPANIONS)
-			.guid("GUID", UUID.fromString(character.id()))
-			.text("DisplayName", displayName(character))
-			.guid("AnimalCompanionGUID", animalGuid)
-			.bool("HasRested", hasRested)
-			.build());
-
-		root.properties.add(components);
-		root.obj = recordPacket(recordGuid, character, currentLevel);
-		return root;
-	}
-
-	// The header-only mirror every object this editor makes keeps.
-	private ObjectPersistencePacket recordPacket (
-		final UUID recordGuid
-		, final SaveObject character
-		, final String currentLevel) {
-
-		final ObjectPersistencePacket record = new ObjectPersistencePacket();
-		record.ObjectName = character.name() + "_stored";
-		record.LevelName = currentLevel;
-		record.ObjectID = recordGuid.toString();
-		record.GUID = recordGuid;
-		record.Parent = "none";
-		return record;
-	}
-
-	private SimpleProperty field (final String name, final Class javaType, final Object value) {
-		return ComponentBuilder.field(name, javaType, value);
-	}
-
-	private ComplexProperty zeroVector (final String name) {
-		final ComplexProperty vector =
-			new ComplexProperty(name, new TypePair(Vector3.class, null));
-		vector.properties.add(field("x", float.class, 0f));
-		vector.properties.add(field("y", float.class, 0f));
-		vector.properties.add(field("z", float.class, 0f));
-		return vector;
+		return SaveObject.builder(character.name() + "_stored", recordGuid, currentLevel)
+			.component(ComponentBuilder.of("InstanceID")
+				.guid("Guid", recordGuid)
+				.build())
+			.component(ComponentBuilder.of("Persistence")
+				.bool("m_objDestroyed", false)
+				.bool("IsActive", true)
+				.bool("UnloadsBetweenLevels", false)
+				.build())
+			.component(ComponentBuilder.of("StoredCharacterInfo")
+				.text("m_portraitSmallPath", smallPortraitPath(character))
+				.emptyGuidList("AttachedObjects")
+				.constant("NamedCompanion", namedCompanion(character), TYPE_COMPANIONS)
+				.guid("GUID", UUID.fromString(character.id()))
+				.text("DisplayName", displayName(character))
+				.guid("AnimalCompanionGUID", animalGuid)
+				.bool("HasRested", hasRested)
+				.build())
+			.build()
+			.property();
 	}
 
 	// -------------------- naming helpers --------------------
@@ -566,35 +509,6 @@ public class PartyManager {
 			return Companions.valueOf(name);
 		} catch (final IllegalArgumentException e) {
 			return Companions.Invalid;
-		}
-	}
-
-	// -------------------- roster lists --------------------
-
-	private void addGuidToList (final CollectionProperty list, final UUID guid) {
-		final SimpleProperty item =
-			new SimpleProperty(null, new TypePair(UUID.class, null));
-		item.value = guid;
-		item.obj = guid;
-		list.items.add(item);
-		bumpCapacity(list);
-	}
-
-	private void removeGuidFromList (final CollectionProperty list, final String guid) {
-		list.items.removeIf(item -> item instanceof SimpleProperty
-			&& ((SimpleProperty) item).value != null
-			&& ((SimpleProperty) item).value.toString().equals(guid));
-	}
-
-	private void bumpCapacity (final CollectionProperty list) {
-		for (final Object propertyObj : list.properties) {
-			final Property property = (Property) propertyObj;
-			if ("Capacity".equals(property.name) && property instanceof SimpleProperty) {
-				final int current = (int) ((SimpleProperty) property).value;
-				if (list.items.size() > current) {
-					Property.update(property, list.items.size());
-				}
-			}
 		}
 	}
 
@@ -651,14 +565,12 @@ public class PartyManager {
 		return -1;
 	}
 
-	private Optional<CollectionProperty> findStrongholdList (
+	private Optional<GuidList> findStrongholdList (
 		final SaveModel save
 		, final String listName) {
 
 		return save.inGameGlobal()
 			.flatMap(global -> global.component("Stronghold"))
-			.flatMap(stronghold -> stronghold.variable(listName))
-			.filter(list -> list instanceof CollectionProperty)
-			.map(list -> (CollectionProperty) list);
+			.flatMap(stronghold -> stronghold.guidList(listName));
 	}
 }

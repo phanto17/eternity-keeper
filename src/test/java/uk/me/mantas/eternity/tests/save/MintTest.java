@@ -19,7 +19,6 @@
 package uk.me.mantas.eternity.tests.save;
 
 import org.junit.Test;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
@@ -106,11 +105,10 @@ public class MintTest extends TestHarness {
 		assertEquals("Player_Elwyn(Clone)", header(minted, "Parent"));
 		assertEquals("AR_0001_Test", header(minted, "LevelName"));
 
-		// The header-only mirror a minted object keeps.
-		final ObjectPersistencePacket object = (ObjectPersistencePacket) minted.property().obj;
-		assertEquals("Ring_Of_Tests(Clone)", object.ObjectName);
-		assertEquals(GUID.toString(), object.ObjectID);
-		assertEquals("Player_Elwyn(Clone)", object.Parent);
+		assertNull("minted objects carry no mirror POJO", minted.property().obj);
+		assertEquals("Ring_Of_Tests(Clone)", minted.name());
+		assertEquals(GUID.toString(), minted.id());
+		assertEquals("Player_Elwyn(Clone)", minted.parent());
 	}
 
 	@Test

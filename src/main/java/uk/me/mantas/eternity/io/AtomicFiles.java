@@ -20,6 +20,7 @@ package uk.me.mantas.eternity.io;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +32,11 @@ import java.util.UUID;
  * settings, and edit history.
  */
 public final class AtomicFiles {
+	// On Windows, real-time AV / search indexing can briefly hold a handle on
+	// a newly written temp file or target for a few tens of milliseconds.
+	private static final int ACCESS_DENIED_RETRIES = 6;
+	private static final long ACCESS_DENIED_BACKOFF_MS = 25L;
+
 	private AtomicFiles () {}
 
 	/**
@@ -44,10 +50,26 @@ public final class AtomicFiles {
 
 	/** Replaces {@code to} with {@code from}, atomic when supported. */
 	public static void moveReplace (final Path from, final Path to) throws IOException {
-		try {
-			Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-		} catch (final AtomicMoveNotSupportedException e) {
-			Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+		for (int attempt = 0; ; attempt++) {
+			try {
+				try {
+					Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+				} catch (final AtomicMoveNotSupportedException e) {
+					Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+				}
+				return;
+			} catch (final AccessDeniedException e) {
+				if (attempt >= ACCESS_DENIED_RETRIES) {
+					throw e;
+				}
+
+				try {
+					Thread.sleep(ACCESS_DENIED_BACKOFF_MS);
+				} catch (final InterruptedException interrupted) {
+					Thread.currentThread().interrupt();
+					throw e;
+				}
+			}
 		}
 	}
 

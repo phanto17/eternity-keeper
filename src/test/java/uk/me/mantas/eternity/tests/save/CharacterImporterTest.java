@@ -23,15 +23,19 @@ import org.apache.commons.io.FileUtils;
 import org.json.JSONObject;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.CharacterExporter;
 import uk.me.mantas.eternity.save.CharacterImporter;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
+import uk.me.mantas.eternity.save.model.ValueList;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
+import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
 import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
+import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import uk.me.mantas.eternity.tests.TestHarness;
-import uk.me.mantas.eternity.save.model.SaveObject;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -117,10 +121,9 @@ public class CharacterImporterTest extends TestHarness {
 		final DeserializedPackets original =
 			deserialize(new File(saveDir, "MobileObjects.save"));
 		final int originalCount = (int) original.getCount().obj;
-		final ObjectPersistencePacket player =
-			findByObjectID(original.getPackets(), PLAYER_GUID);
+		final SaveObject player = findByObjectID(original.getPackets(), PLAYER_GUID);
 		final String companionName =
-			findByObjectID(original.getPackets(), COMPANION_GUID).ObjectName;
+			findByObjectID(original.getPackets(), COMPANION_GUID).name();
 
 		final File chrFile = exportCompanionChr(workingDir);
 		final DeserializedPackets chrContents = deserialize(chrFile);
@@ -148,30 +151,29 @@ public class CharacterImporterTest extends TestHarness {
 
 		// The imported companion coexists with the original: same
 		// ObjectName, freshly generated GUID.
-		final List<ObjectPersistencePacket> companions = modified.getPackets().stream()
-			.map(property -> (ObjectPersistencePacket) property.obj)
-			.filter(packet -> companionName.equals(packet.ObjectName))
+		final List<SaveObject> companions = SaveModel.of(modified).objects().stream()
+			.filter(packet -> companionName.equals(packet.name()))
 			.collect(Collectors.toList());
 
 		assertEquals(2, companions.size());
 
-		final List<ObjectPersistencePacket> imported = companions.stream()
-			.filter(packet -> !COMPANION_GUID.equals(packet.ObjectID))
+		final List<SaveObject> imported = companions.stream()
+			.filter(packet -> !COMPANION_GUID.equals(packet.id()))
 			.collect(Collectors.toList());
 
 		assertEquals(1, imported.size());
-		final ObjectPersistencePacket importedPacket = imported.get(0);
+		final SaveObject importedPacket = imported.get(0);
 
 		// The regenerated ObjectID must be a well-formed, distinct UUID.
 		assertEquals(
-			importedPacket.ObjectID
-			, UUID.fromString(importedPacket.ObjectID).toString());
+			importedPacket.id()
+			, UUID.fromString(importedPacket.id()).toString());
 
 		// The imported character must have been anchored next to the player.
-		assertEquals(player.LevelName, importedPacket.LevelName);
-		assertEquals(player.Location.x + 1, importedPacket.Location.x, 1e-4);
-		assertEquals(player.Location.y + 1, importedPacket.Location.y, 1e-4);
-		assertEquals(player.Location.z, importedPacket.Location.z, 1e-4);
+		assertEquals(player.levelName(), importedPacket.levelName());
+		assertEquals(player.location().x + 1, importedPacket.location().x, 1e-4);
+		assertEquals(player.location().y + 1, importedPacket.location().y, 1e-4);
+		assertEquals(player.location().z, importedPacket.location().z, 1e-4);
 	}
 
 	// Keeping both copies of a character: every object the character file
@@ -193,7 +195,7 @@ public class CharacterImporterTest extends TestHarness {
 
 		final DeserializedPackets original = deserialize(new File(saveDir, "MobileObjects.save"));
 		final java.util.Set<String> originalIds = ids(original);
-		final String companionName = findByObjectID(original.getPackets(), COMPANION_GUID).ObjectName;
+		final String companionName = findByObjectID(original.getPackets(), COMPANION_GUID).name();
 
 		final File chrFile = exportCompanionChr(workingDir);
 		final java.util.Set<String> brought = ids(deserialize(chrFile));
@@ -205,8 +207,8 @@ public class CharacterImporterTest extends TestHarness {
 
 		final DeserializedPackets modified =
 			deserialize(new File(importer.saveFile(), "MobileObjects.save"));
-		final java.util.Map<String, Long> seen = modified.getPackets().stream()
-			.map(property -> ((ObjectPersistencePacket) property.obj).ObjectID.toLowerCase())
+		final java.util.Map<String, Long> seen = SaveModel.of(modified).objects().stream()
+			.map(packet -> packet.id().toLowerCase())
 			.collect(Collectors.groupingBy(id -> id, Collectors.counting()));
 
 		assertTrue("no ID twice: " + seen, seen.values().stream().allMatch(n -> n == 1));
@@ -216,25 +218,24 @@ public class CharacterImporterTest extends TestHarness {
 		fresh.removeAll(originalIds);
 		assertEquals("every object the copy brought has an ID of its own", brought.size(), fresh.size());
 
-		final List<ObjectPersistencePacket> copy = modified.getPackets().stream()
-			.map(property -> (ObjectPersistencePacket) property.obj)
-			.filter(packet -> fresh.contains(packet.ObjectID.toLowerCase()))
+		final List<SaveObject> copy = SaveModel.of(modified).objects().stream()
+			.filter(packet -> fresh.contains(packet.id().toLowerCase()))
 			.collect(Collectors.toList());
 
 		final String copyId = copy.stream()
-			.filter(packet -> companionName.equals(packet.ObjectName))
-			.map(packet -> packet.ObjectID.toLowerCase())
+			.filter(packet -> companionName.equals(packet.name()))
+			.map(packet -> packet.id().toLowerCase())
 			.findFirst()
 			.orElseThrow(() -> new AssertionError("no copy of " + companionName));
 
 		final java.util.Set<String> originalsThings = new java.util.HashSet<>(brought);
 		originalsThings.remove(COMPANION_GUID);
 		int listed = 0;
-		for (final ObjectPersistencePacket packet : copy) {
+		for (final SaveObject packet : copy) {
 			final List<String> named = namedIds(packet);
-			assertTrue(packet.ObjectName + " names one of the original's things: " + named
+			assertTrue(packet.name() + " names one of the original's things: " + named
 				, java.util.Collections.disjoint(named, originalsThings));
-			if (copyId.equals(packet.ObjectID.toLowerCase())) {
+			if (copyId.equals(packet.id().toLowerCase())) {
 				for (final String id : named) {
 					if (fresh.contains(id)) {
 						listed++;
@@ -277,31 +278,30 @@ public class CharacterImporterTest extends TestHarness {
 
 		final DeserializedPackets modified =
 			deserialize(new File(importer.saveFile(), "MobileObjects.save"));
-		final java.util.Map<String, Long> seen = modified.getPackets().stream()
-			.map(property -> ((ObjectPersistencePacket) property.obj).ObjectID.toLowerCase())
+		final java.util.Map<String, Long> seen = SaveModel.of(modified).objects().stream()
+			.map(packet -> packet.id().toLowerCase())
 			.collect(Collectors.groupingBy(id -> id, Collectors.counting()));
 		assertTrue("no ID twice: " + seen, seen.values().stream().allMatch(n -> n == 1));
 
-		final ObjectPersistencePacket calisca = findByObjectID(modified.getPackets(), COMPANION_GUID);
+		final SaveObject calisca = findByObjectID(modified.getPackets(), COMPANION_GUID);
 		assertTrue("Calisca keeps the ring", listed(calisca, "Inventory").contains(ring));
-		assertEquals(calisca.ObjectName, findByObjectID(modified.getPackets(), ring).Parent);
+		assertEquals(calisca.name(), findByObjectID(modified.getPackets(), ring).parent());
 
-		final ObjectPersistencePacket elwyn = findByObjectID(modified.getPackets(), PLAYER_GUID);
+		final SaveObject elwyn = findByObjectID(modified.getPackets(), PLAYER_GUID);
 		final List<String> elwyns = listed(elwyn, "PlayerInventory");
 		assertFalse(elwyns.contains(ring));
 
-		final String ringName = findByObjectID(modified.getPackets(), ring).ObjectName;
-		final List<ObjectPersistencePacket> rings = modified.getPackets().stream()
-			.map(property -> (ObjectPersistencePacket) property.obj)
-			.filter(packet -> ringName.equals(packet.ObjectName))
+		final String ringName = findByObjectID(modified.getPackets(), ring).name();
+		final List<SaveObject> rings = SaveModel.of(modified).objects().stream()
+			.filter(packet -> ringName.equals(packet.name()))
 			.collect(Collectors.toList());
 		assertEquals("the file's ring is back, beside Calisca's", 2, rings.size());
 
-		final ObjectPersistencePacket brought = rings.stream()
-			.filter(packet -> !ring.equals(packet.ObjectID))
+		final SaveObject brought = rings.stream()
+			.filter(packet -> !ring.equals(packet.id()))
 			.findFirst().get();
-		assertEquals(elwyn.ObjectName, brought.Parent);
-		assertTrue("Elwyn's pack names the ring the file brought", elwyns.contains(brought.ObjectID.toLowerCase()));
+		assertEquals(elwyn.name(), brought.parent());
+		assertTrue("Elwyn's pack names the ring the file brought", elwyns.contains(brought.id().toLowerCase()));
 	}
 
 	// The same, for something that left the world state altogether: sold, it
@@ -321,7 +321,7 @@ public class CharacterImporterTest extends TestHarness {
 		// The store's area holds the ring now.
 		final DeserializedPackets world = deserialize(new File(saveDir, "MobileObjects.save"));
 		final List<Property> sold = world.getPackets().stream()
-			.filter(property -> ring.equals(((ObjectPersistencePacket) property.obj).ObjectID))
+			.filter(property -> SaveObject.of(property).map(o -> ring.equals(o.id())).orElse(false))
 			.collect(Collectors.toList());
 		assertEquals(1, sold.size());
 		Property.update(world.getCount(), 1);
@@ -335,10 +335,10 @@ public class CharacterImporterTest extends TestHarness {
 
 		final DeserializedPackets modified =
 			deserialize(new File(importer.saveFile(), "MobileObjects.save"));
-		assertFalse("the ring the file brought has an ID of its own", modified.getPackets().stream()
-			.anyMatch(property -> ring.equals(((ObjectPersistencePacket) property.obj).ObjectID)));
+		assertFalse("the ring the file brought has an ID of its own"
+			, SaveModel.of(modified).object(ring).isPresent());
 
-		final ObjectPersistencePacket elwyn = findByObjectID(modified.getPackets(), PLAYER_GUID);
+		final SaveObject elwyn = findByObjectID(modified.getPackets(), PLAYER_GUID);
 		final List<String> elwyns = listed(elwyn, "PlayerInventory");
 		assertFalse(elwyns.contains(ring));
 		assertEquals("and Elwyn's pack still holds as many things as the file had"
@@ -347,44 +347,38 @@ public class CharacterImporterTest extends TestHarness {
 	}
 
 	// The GUIDs a character's container lists, in lower case.
-	private static List<String> listed (final ObjectPersistencePacket character, final String component) {
-		final Optional<uk.me.mantas.eternity.game.ComponentPersistencePacket> found =
-			EKUtils.findComponent(character.ComponentPackets, component);
-		assertTrue(character.ObjectName + " has no " + component, found.isPresent());
+	private static List<String> listed (final SaveObject character, final String component) {
+		final Optional<ValueList> list = character.component(component)
+			.flatMap(c -> c.valueList("SerializedItemList"));
+		assertTrue(character.name() + " has no " + component, list.isPresent());
 
 		final List<String> guids = new ArrayList<>();
-		for (final java.util.Iterator<?> it = ((uk.me.mantas.eternity.serializer.CSharpCollection)
-			found.get().Variables.get("SerializedItemList")).iterator(); it.hasNext();) {
-
-			guids.add(it.next().toString().toLowerCase());
+		for (final String guid : list.get().strings()) {
+			guids.add(guid.toLowerCase());
 		}
 
 		return guids;
 	}
 
 	private static java.util.Set<String> ids (final DeserializedPackets packets) {
-		return packets.getPackets().stream()
-			.map(property -> ((ObjectPersistencePacket) property.obj).ObjectID.toLowerCase())
+		return SaveModel.of(packets).objects().stream()
+			.map(packet -> packet.id().toLowerCase())
 			.collect(Collectors.toSet());
 	}
 
 	// Every GUID an object's variables name, one level into lists.
-	private static List<String> namedIds (final ObjectPersistencePacket packet) {
+	private static List<String> namedIds (final SaveObject packet) {
 		final List<String> named = new ArrayList<>();
-		for (final uk.me.mantas.eternity.game.ComponentPersistencePacket component : packet.ComponentPackets) {
-			if (component == null || component.Variables == null) {
-				continue;
-			}
-
-			for (final Object value : component.Variables.values()) {
-				if (value instanceof uk.me.mantas.eternity.serializer.CSharpCollection) {
-					for (final java.util.Iterator<?> it =
-						((uk.me.mantas.eternity.serializer.CSharpCollection) value).iterator(); it.hasNext();) {
-
-						addId(named, it.next());
+		for (final Component component : packet.components()) {
+			for (final Property prop : component.entries().values()) {
+				if (prop instanceof CollectionProperty) {
+					for (final Property item : ((CollectionProperty) prop).items) {
+						if (item instanceof SimpleProperty) {
+							addId(named, ((SimpleProperty) item).value);
+						}
 					}
-				} else {
-					addId(named, value);
+				} else if (prop instanceof SimpleProperty) {
+					addId(named, ((SimpleProperty) prop).value);
 				}
 			}
 		}
@@ -452,15 +446,13 @@ public class CharacterImporterTest extends TestHarness {
 			deserialize(new File(resourceDirectory(), "MobileObjects.save"));
 
 		final String companionName =
-			findByObjectID(source.getPackets(), COMPANION_GUID).ObjectName;
+			findByObjectID(source.getPackets(), COMPANION_GUID).name();
 
 		final List<Property> withoutCompanion = source.getPackets().stream()
-			.filter(property -> {
-				final ObjectPersistencePacket packet =
-					(ObjectPersistencePacket) property.obj;
-				return !COMPANION_GUID.equals(packet.ObjectID)
-					&& !companionName.equals(packet.Parent);
-			})
+			.filter(property -> SaveObject.of(property)
+				.map(packet -> !COMPANION_GUID.equals(packet.id())
+					&& !companionName.equals(packet.parent()))
+				.orElse(true))
 			.collect(Collectors.toList());
 
 		final File mobileObjects = new File(saveDir, "MobileObjects.save");
@@ -548,16 +540,15 @@ public class CharacterImporterTest extends TestHarness {
 		assertTrue(new CharacterExporter(
 			resourceDirectory().getAbsolutePath(), PLAYER_GUID, exported.getAbsolutePath()).export());
 		final DeserializedPackets chr = deserialize(exported);
-		final String exportedName = findByObjectID(chr.getPackets(), PLAYER_GUID).ObjectName;
+		final String exportedName = findByObjectID(chr.getPackets(), PLAYER_GUID).name();
 		final String newcomerName = "Player_Newcomer";
-		for (final Property object : chr.getPackets()) {
-			final ObjectPersistencePacket packet = (ObjectPersistencePacket) object.obj;
-			if (exportedName.equals(packet.ObjectName)) {
-				assertTrue(Property.update(object, "ObjectName", newcomerName));
+		for (final SaveObject packet : SaveModel.of(chr).objects()) {
+			if (exportedName.equals(packet.name())) {
+				assertTrue(Property.update(packet.property(), "ObjectName", newcomerName));
 			}
 
-			if (exportedName.equals(packet.Parent)) {
-				assertTrue(Property.update(object, "Parent", newcomerName));
+			if (exportedName.equals(packet.parent())) {
+				assertTrue(Property.update(packet.property(), "Parent", newcomerName));
 			}
 		}
 
@@ -581,7 +572,7 @@ public class CharacterImporterTest extends TestHarness {
 		world.replace(mobileObjects);
 
 		final DeserializedPackets before = deserialize(mobileObjects);
-		final ObjectPersistencePacket watcher = findByObjectID(before.getPackets(), PLAYER_GUID);
+		final SaveObject watcher = findByObjectID(before.getPackets(), PLAYER_GUID);
 		final List<String> stash = listed(watcher, "StashInventory");
 		final List<String> quest = listed(watcher, "QuestInventory");
 		final List<String> crafting = listed(watcher, "CraftingInventory");
@@ -593,8 +584,8 @@ public class CharacterImporterTest extends TestHarness {
 
 		final DeserializedPackets after =
 			deserialize(new File(importer.saveFile(), "MobileObjects.save"));
-		final ObjectPersistencePacket newcomer = findByObjectID(after.getPackets(), PLAYER_GUID);
-		assertEquals(newcomerName, newcomer.ObjectName);
+		final SaveObject newcomer = findByObjectID(after.getPackets(), PLAYER_GUID);
+		assertEquals(newcomerName, newcomer.name());
 
 		assertEquals("the save's stash", stash, listed(newcomer, "StashInventory"));
 		assertEquals("the save's quest items", quest, listed(newcomer, "QuestInventory"));
@@ -602,7 +593,7 @@ public class CharacterImporterTest extends TestHarness {
 		for (final List<String> container : java.util.Arrays.asList(stash, quest, crafting)) {
 			for (final String id : container) {
 				assertEquals(id + " is held by the newcomer"
-					, newcomerName, findByObjectID(after.getPackets(), id).Parent);
+					, newcomerName, findByObjectID(after.getPackets(), id).parent());
 			}
 		}
 
@@ -618,8 +609,8 @@ public class CharacterImporterTest extends TestHarness {
 		assertEquals(listed(findByObjectID(chr.getPackets(), PLAYER_GUID), "PlayerInventory").size()
 			, pack.size());
 
-		final java.util.Map<String, Long> seen = after.getPackets().stream()
-			.map(property -> ((ObjectPersistencePacket) property.obj).ObjectID.toLowerCase())
+		final java.util.Map<String, Long> seen = SaveModel.of(after).objects().stream()
+			.map(packet -> packet.id().toLowerCase())
 			.collect(Collectors.groupingBy(id -> id, Collectors.counting()));
 		assertTrue("no ID twice: " + seen, seen.values().stream().allMatch(n -> n == 1));
 		assertEquals(after.getPackets().size(), (int) after.getCount().obj);
@@ -638,18 +629,14 @@ public class CharacterImporterTest extends TestHarness {
 	private uk.me.mantas.eternity.serializer.properties.DictionaryProperty playerInventory (
 		final DeserializedPackets world) {
 
-		final Property player = world.getPackets().stream()
-			.filter(property -> PLAYER_GUID.equals(((ObjectPersistencePacket) property.obj).ObjectID))
-			.findFirst().get();
-		return SaveObject.of(player).get().component("PlayerInventory").get().property()
+		return SaveModel.of(world).object(PLAYER_GUID).get()
+			.component("PlayerInventory").get().property()
 			.<uk.me.mantas.eternity.serializer.properties.DictionaryProperty>findProperty("Variables").get();
 	}
 
 	private Property sessionProperty (final DeserializedPackets world) {
-		final Property player = world.getPackets().stream()
-			.filter(property -> PLAYER_GUID.equals(((ObjectPersistencePacket) property.obj).ObjectID))
-			.findFirst().get();
-		return SaveObject.of(player).get().component("Player").get().variable("SessionID").get();
+		return SaveModel.of(world).object(PLAYER_GUID).get()
+			.component("Player").get().variable("SessionID").get();
 	}
 
 	private UUID sessionOf (final DeserializedPackets world) {
@@ -670,11 +657,10 @@ public class CharacterImporterTest extends TestHarness {
 		final DeserializedPackets original =
 			deserialize(new File(saveDir, "MobileObjects.save"));
 		final int originalCount = (int) original.getCount().obj;
-		final ObjectPersistencePacket existing =
-			findByObjectID(original.getPackets(), guid);
-		final String objectName = existing.ObjectName;
-		final Vector3 originalLocation = existing.Location;
-		final String originalLevel = existing.LevelName;
+		final SaveObject existing = findByObjectID(original.getPackets(), guid);
+		final String objectName = existing.name();
+		final Vector3 originalLocation = existing.location();
+		final String originalLevel = existing.levelName();
 
 		final File chrFile = new File(workingDir, "subject.chr");
 		final CharacterExporter exporter = new CharacterExporter(
@@ -697,22 +683,21 @@ public class CharacterImporterTest extends TestHarness {
 		assertEquals(originalCount, (int) modified.getCount().obj);
 		assertEquals(originalCount, modified.getPackets().size());
 
-		final List<ObjectPersistencePacket> matches = modified.getPackets().stream()
-			.map(property -> (ObjectPersistencePacket) property.obj)
-			.filter(packet -> objectName.equals(packet.ObjectName))
+		final List<SaveObject> matches = SaveModel.of(modified).objects().stream()
+			.filter(packet -> objectName.equals(packet.name()))
 			.collect(Collectors.toList());
 
 		assertEquals(1, matches.size());
-		final ObjectPersistencePacket overwritten = matches.get(0);
+		final SaveObject overwritten = matches.get(0);
 
 		// Identity is preserved, no GUID regeneration on overwrite.
-		assertEquals(guid, overwritten.ObjectID);
+		assertEquals(guid, overwritten.id());
 
 		// The character takes the old character's exact position.
-		assertEquals(originalLevel, overwritten.LevelName);
-		assertEquals(originalLocation.x, overwritten.Location.x, 1e-4);
-		assertEquals(originalLocation.y, overwritten.Location.y, 1e-4);
-		assertEquals(originalLocation.z, overwritten.Location.z, 1e-4);
+		assertEquals(originalLevel, overwritten.levelName());
+		assertEquals(originalLocation.x, overwritten.location().x, 1e-4);
+		assertEquals(originalLocation.y, overwritten.location().y, 1e-4);
+		assertEquals(originalLocation.z, overwritten.location().z, 1e-4);
 	}
 
 	@Test
@@ -733,13 +718,11 @@ public class CharacterImporterTest extends TestHarness {
 			deserialize(new File(saveDir, "MobileObjects.save"));
 
 		final List<Property> nonCharacters = source.getPackets().stream()
-			.filter(property -> {
-				final String name =
-					((ObjectPersistencePacket) property.obj).ObjectName;
-				return name != null
-					&& !name.startsWith("Player_")
-					&& !name.startsWith("Companion_");
-			})
+			.filter(property -> SaveObject.of(property)
+				.map(o -> o.name() != null
+					&& !o.name().startsWith("Player_")
+					&& !o.name().startsWith("Companion_"))
+				.orElse(false))
 			.limit(1)
 			.collect(Collectors.toList());
 
@@ -765,15 +748,11 @@ public class CharacterImporterTest extends TestHarness {
 		return deserialized.get();
 	}
 
-	private ObjectPersistencePacket findByObjectID (
+	private SaveObject findByObjectID (
 		final List<Property> packets
 		, final String objectID) {
 
-		final Optional<ObjectPersistencePacket> found = packets.stream()
-			.map(property -> (ObjectPersistencePacket) property.obj)
-			.filter(packet -> objectID.equals(packet.ObjectID))
-			.findFirst();
-
+		final Optional<SaveObject> found = SaveModel.of(packets).object(objectID);
 		assertTrue(found.isPresent());
 		return found.get();
 	}

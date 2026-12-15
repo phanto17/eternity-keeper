@@ -26,14 +26,16 @@ import org.json.JSONObject;
 import org.junit.Test;
 import uk.me.mantas.eternity.EKUtils;
 import uk.me.mantas.eternity.Settings;
-import uk.me.mantas.eternity.game.ComponentPersistencePacket;
-import uk.me.mantas.eternity.game.ObjectPersistencePacket;
 import uk.me.mantas.eternity.save.QuestRestorer;
 import uk.me.mantas.eternity.save.QuestTrackerBlob;
 import uk.me.mantas.eternity.save.Resurrector;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.SaveModel;
+import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.properties.Property;
+import uk.me.mantas.eternity.serializer.properties.SimpleProperty;
 import uk.me.mantas.eternity.tests.TestHarness;
 
 import java.io.File;
@@ -42,7 +44,6 @@ import java.net.URISyntaxException;
 import java.util.*;
 
 import static org.junit.Assert.*;
-import static uk.me.mantas.eternity.EKUtils.findComponent;
 
 // The game deletes a dead companion's mobile object outright, so
 // resurrection means transplanting their object graph from a donor save of
@@ -83,27 +84,24 @@ public class ResurrectorTest extends TestHarness {
 		final List<Property> packets = deserialized.getPackets();
 
 		String rootName = null;
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final ObjectPersistencePacket o = (ObjectPersistencePacket) p.obj;
-			if (o.ObjectName != null
-				&& o.ObjectName.toLowerCase().startsWith(prefix.toLowerCase())
-				&& !o.ObjectName.endsWith("_stored")) { rootName = o.ObjectName; break; }
+		for (final SaveObject o : SaveModel.of(packets).objects()) {
+			if (o.name() != null
+				&& o.name().toLowerCase().startsWith(prefix.toLowerCase())
+				&& !o.name().endsWith("_stored")) { rootName = o.name(); break; }
 		}
 		assertNotNull(rootName);
 
 		final List<Property> retained = new ArrayList<>();
 		String leftBehindID = null;
 		for (final Property p : packets) {
-			final boolean isRoot = p.obj instanceof ObjectPersistencePacket
-				&& rootName.equals(((ObjectPersistencePacket) p.obj).ObjectName);
-			final boolean isOwned = p.obj instanceof ObjectPersistencePacket
-				&& rootName.equals(((ObjectPersistencePacket) p.obj).Parent);
+			final Optional<SaveObject> o = SaveObject.of(p);
+			final boolean isRoot = o.isPresent() && rootName.equals(o.get().name());
+			final boolean isOwned = o.isPresent() && rootName.equals(o.get().parent());
 
 			if (isRoot) continue;
 			if (isOwned && leaveOneOwnedObject && leftBehindID == null
-				&& ((ObjectPersistencePacket) p.obj).ObjectID != null) {
-				leftBehindID = ((ObjectPersistencePacket) p.obj).ObjectID;
+				&& o.get().id() != null) {
+				leftBehindID = o.get().id();
 				retained.add(p);
 				continue;
 			}
@@ -134,14 +132,10 @@ public class ResurrectorTest extends TestHarness {
 		final DeserializedPackets deserialized = deserialize(mobileObjects);
 
 		boolean updated = false;
-		for (final Property p : deserialized.getPackets()) {
-			if (p.obj instanceof ObjectPersistencePacket
-				&& objectID.equals(((ObjectPersistencePacket) p.obj).ObjectID)) {
-
-				assertTrue(Property.update(p, "Parent", newParent));
-				updated = true;
-				break;
-			}
+		final Optional<SaveObject> target = SaveModel.of(deserialized).object(objectID);
+		if (target.isPresent()) {
+			assertTrue(Property.update(target.get().property(), "Parent", newParent));
+			updated = true;
 		}
 
 		assertTrue(updated);
@@ -150,23 +144,20 @@ public class ResurrectorTest extends TestHarness {
 		deserialized.reserialize(mobileObjects);
 	}
 
-	private Optional<ObjectPersistencePacket> findByPrefix (
+	private Optional<SaveObject> findByPrefix (
 		final List<Property> packets, final String prefix) {
 
-		return packets.stream()
-			.filter(p -> p.obj instanceof ObjectPersistencePacket)
-			.map(p -> (ObjectPersistencePacket) p.obj)
-			.filter(o -> o.ObjectName != null
-				&& o.ObjectName.toLowerCase().startsWith(prefix.toLowerCase())
-				&& !o.ObjectName.endsWith("_stored"))
+		return SaveModel.of(packets).objects().stream()
+			.filter(o -> o.name() != null
+				&& o.name().toLowerCase().startsWith(prefix.toLowerCase())
+				&& !o.name().endsWith("_stored"))
 			.findFirst();
 	}
 
 	private int countOwned (final List<Property> packets, final String rootName) {
 		int owned = 0;
-		for (final Property p : packets) {
-			if (p.obj instanceof ObjectPersistencePacket
-				&& rootName.equals(((ObjectPersistencePacket) p.obj).Parent)) {
+		for (final SaveObject o : SaveModel.of(packets).objects()) {
+			if (rootName.equals(o.parent())) {
 				owned++;
 			}
 		}
@@ -187,7 +178,7 @@ public class ResurrectorTest extends TestHarness {
 		final File donorMobile = new File(donorDir, "MobileObjects.save");
 		final DeserializedPackets donorBefore = deserialize(donorMobile);
 		final String donorRootName = findByPrefix(donorBefore.getPackets(), PREFIX_CALISCA)
-			.get().ObjectName;
+			.get().name();
 		final int donorOwned = countOwned(donorBefore.getPackets(), donorRootName);
 
 		final boolean result = new Resurrector(deadDir)
@@ -199,14 +190,14 @@ public class ResurrectorTest extends TestHarness {
 		final List<Property> packets = after.getPackets();
 
 		// The companion is back...
-		final Optional<ObjectPersistencePacket> calisca = findByPrefix(packets, PREFIX_CALISCA);
+		final Optional<SaveObject> calisca = findByPrefix(packets, PREFIX_CALISCA);
 		assertTrue(calisca.isPresent());
 
 		// ...owning exactly what the donor copy owned: the stale remnant must
 		// be purged, not kept alongside the donor's copy. Re-attached
 		// duplicates make the game's load-time reconciliation drop items and
 		// item-granted abilities (the "half his skills are gone" bug).
-		assertEquals(donorOwned, countOwned(packets, calisca.get().ObjectName));
+		assertEquals(donorOwned, countOwned(packets, calisca.get().name()));
 
 		// ...the object count is consistent...
 		assertEquals(packets.size(), (int) after.getCount().obj);
@@ -214,9 +205,8 @@ public class ResurrectorTest extends TestHarness {
 		// ...no ObjectID exists twice (the planted loot collision was
 		// resolved by regenerating the incoming copy's UUID)...
 		final Set<String> seen = new HashSet<>();
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final String id = ((ObjectPersistencePacket) p.obj).ObjectID;
+		for (final SaveObject o : SaveModel.of(packets).objects()) {
+			final String id = o.id();
 			if (id == null) continue;
 			assertTrue("duplicate ObjectID " + id, seen.add(id));
 		}
@@ -226,14 +216,14 @@ public class ResurrectorTest extends TestHarness {
 
 		// ...the companion took a free party slot and stands next to the
 		// player on the player's level.
-		final ObjectPersistencePacket player = findByPrefix(packets, "Player_").get();
-		final Map<String, Object> ai = componentVars(calisca.get(), "PartyMemberAI");
-		final Map<String, Object> playerAI = componentVars(player, "PartyMemberAI");
-		assertEquals(Boolean.TRUE, ai.get("IsActiveInParty"));
-		assertNotEquals(playerAI.get("AssignedSlot"), ai.get("AssignedSlot"));
-		final int slot = (Integer) ai.get("AssignedSlot");
+		final SaveObject player = findByPrefix(packets, "Player_").get();
+		final Component ai = component(calisca.get(), "PartyMemberAI");
+		final Component playerAI = component(player, "PartyMemberAI");
+		assertEquals(Boolean.TRUE, ai.getBoolean("IsActiveInParty").orElse(false));
+		assertNotEquals(playerAI.getInt("AssignedSlot").get(), ai.getInt("AssignedSlot").get());
+		final int slot = ai.getInt("AssignedSlot").get();
 		assertTrue("slot " + slot + " out of party range", slot >= 1 && slot <= 5);
-		assertEquals(player.LevelName, calisca.get().LevelName);
+		assertEquals(player.levelName(), calisca.get().levelName());
 	}
 
 	// Real dead saves also hold junk parented to OLDER incarnations of the
@@ -257,14 +247,12 @@ public class ResurrectorTest extends TestHarness {
 		// The old-instance orphan is gone; the donor's copy of the same
 		// object (same UUID) exists exactly once, owned by the companion.
 		int occurrences = 0;
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final ObjectPersistencePacket o = (ObjectPersistencePacket) p.obj;
-			if (remnantID.equals(o.ObjectID)) {
+		for (final SaveObject o : SaveModel.of(packets).objects()) {
+			if (remnantID.equals(o.id())) {
 				occurrences++;
-				assertTrue(o.Parent != null
-					&& o.Parent.startsWith(PREFIX_CALISCA)
-					&& !o.Parent.endsWith("_2"));
+				assertTrue(o.parent() != null
+					&& o.parent().startsWith(PREFIX_CALISCA)
+					&& !o.parent().endsWith("_2"));
 			}
 		}
 		assertEquals(1, occurrences);
@@ -280,7 +268,7 @@ public class ResurrectorTest extends TestHarness {
 
 		final List<Property> before =
 			deserialize(new File(deadDir, "MobileObjects.save")).getPackets();
-		final String playerName = findByPrefix(before, "Player_").get().ObjectName;
+		final String playerName = findByPrefix(before, "Player_").get().name();
 		reparent(deadDir, migratedID, playerName);
 		DeadCompanionsTest.setGlobalFlag(deadDir, "b_Eder_Dead", 1);
 
@@ -295,13 +283,11 @@ public class ResurrectorTest extends TestHarness {
 		// No duplicate ids anywhere...
 		final Set<String> seen = new HashSet<>();
 		String migratedParent = null;
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final ObjectPersistencePacket o = (ObjectPersistencePacket) p.obj;
-			if (o.ObjectID == null) continue;
-			assertTrue("duplicate ObjectID " + o.ObjectID, seen.add(o.ObjectID));
-			if (migratedID.equals(o.ObjectID)) {
-				migratedParent = o.Parent;
+		for (final SaveObject o : SaveModel.of(packets).objects()) {
+			if (o.id() == null) continue;
+			assertTrue("duplicate ObjectID " + o.id(), seen.add(o.id()));
+			if (migratedID.equals(o.id())) {
+				migratedParent = o.parent();
 			}
 		}
 
@@ -310,14 +296,14 @@ public class ResurrectorTest extends TestHarness {
 
 		// ...and the companion still owns a full donor graph (their copy of
 		// the migrated object arrived under a regenerated id).
-		final ObjectPersistencePacket calisca = findByPrefix(packets, PREFIX_CALISCA).get();
+		final SaveObject calisca = findByPrefix(packets, PREFIX_CALISCA).get();
 		final DeserializedPackets donor =
 			deserialize(new File(donorDir, "MobileObjects.save"));
 		final String donorRootName =
-			findByPrefix(donor.getPackets(), PREFIX_CALISCA).get().ObjectName;
+			findByPrefix(donor.getPackets(), PREFIX_CALISCA).get().name();
 		assertEquals(
 			countOwned(donor.getPackets(), donorRootName)
-			, countOwned(packets, calisca.ObjectName));
+			, countOwned(packets, calisca.name()));
 	}
 
 	// Not everything a dead companion carried stays in the world state: what
@@ -334,20 +320,18 @@ public class ResurrectorTest extends TestHarness {
 		// The area she died in still holds two of the things she carried.
 		final File donorDir = setupSave("cadena 5 Donor.savegame");
 		final DeserializedPackets donor = deserialize(new File(donorDir, "MobileObjects.save"));
-		final String donorRootName = findByPrefix(donor.getPackets(), PREFIX_CALISCA).get().ObjectName;
+		final String donorRootName = findByPrefix(donor.getPackets(), PREFIX_CALISCA).get().name();
 		final int carried = countOwned(donor.getPackets(), donorRootName);
 		final List<Property> left = new ArrayList<>();
-		for (final Property p : donor.getPackets()) {
-			if (left.size() < 2 && donorRootName.equals(((ObjectPersistencePacket) p.obj).Parent)
-				&& ((ObjectPersistencePacket) p.obj).ObjectID != null) {
-
-				left.add(p);
+		for (final SaveObject o : SaveModel.of(donor).objects()) {
+			if (left.size() < 2 && donorRootName.equals(o.parent()) && o.id() != null) {
+				left.add(o.property());
 			}
 		}
 
 		assertEquals(2, left.size());
 		final Set<String> leftIDs = new HashSet<>();
-		left.forEach(p -> leftIDs.add(((ObjectPersistencePacket) p.obj).ObjectID.toLowerCase()));
+		left.forEach(p -> leftIDs.add(SaveObject.of(p).get().id().toLowerCase()));
 		Property.update(donor.getCount(), left.size());
 		final File area = new File(deadDir, "AR_0701_Encampment.lvl");
 		assertTrue(area.createNewFile());
@@ -359,15 +343,15 @@ public class ResurrectorTest extends TestHarness {
 			, Collections.emptyList(), null, null));
 
 		final List<Property> packets = deserialize(new File(deadDir, "MobileObjects.save")).getPackets();
-		for (final Property p : packets) {
-			final String id = ((ObjectPersistencePacket) p.obj).ObjectID;
+		for (final SaveObject o : SaveModel.of(packets).objects()) {
+			final String id = o.id();
 			assertFalse("the world state holds " + id + ", which the area holds too"
 				, id != null && leftIDs.contains(id.toLowerCase()));
 		}
 
 		// She has everything the donor had all the same, two of them renamed...
-		final ObjectPersistencePacket calisca = findByPrefix(packets, PREFIX_CALISCA).get();
-		assertEquals(carried, countOwned(packets, calisca.ObjectName));
+		final SaveObject calisca = findByPrefix(packets, PREFIX_CALISCA).get();
+		assertEquals(carried, countOwned(packets, calisca.name()));
 
 		// ...and the area is as the game left it.
 		assertArrayEquals(areaBefore, FileUtils.readFileToByteArray(area));
@@ -393,16 +377,16 @@ public class ResurrectorTest extends TestHarness {
 
 		final List<Property> packets =
 			deserialize(new File(deadDir, "MobileObjects.save")).getPackets();
-		final ObjectPersistencePacket calisca = findByPrefix(packets, PREFIX_CALISCA).get();
+		final SaveObject calisca = findByPrefix(packets, PREFIX_CALISCA).get();
 
 		// She's a real party member again: swapped component, valid slot,
 		// unpacked so the game instantiates her next to the player.
-		final Map<String, Object> ai = componentVars(calisca, "PartyMemberAI");
-		assertEquals(Boolean.TRUE, ai.get("IsActiveInParty"));
-		final int slot = (Integer) ai.get("AssignedSlot");
+		final Component ai = component(calisca, "PartyMemberAI");
+		assertEquals(Boolean.TRUE, ai.getBoolean("IsActiveInParty").orElse(false));
+		final int slot = ai.getInt("AssignedSlot").get();
 		assertTrue("slot " + slot + " out of party range", slot >= 1 && slot <= 5);
-		assertFalse(findComponent(calisca.ComponentPackets, "AIPackageController").isPresent());
-		assertFalse(calisca.Packed);
+		assertFalse(calisca.component("AIPackageController").isPresent());
+		assertEquals(Boolean.FALSE, calisca.get("Packed").orElse(Boolean.FALSE));
 	}
 
 	@Test
@@ -555,29 +539,21 @@ public class ResurrectorTest extends TestHarness {
 	}
 
 	private int globalFlag (final List<Property> packets, final String flag) {
-		for (final Property p : packets) {
-			if (!(p.obj instanceof ObjectPersistencePacket)) continue;
-			final ObjectPersistencePacket o = (ObjectPersistencePacket) p.obj;
-			if (o.ObjectName == null || !o.ObjectName.startsWith("InGameGlobal")) continue;
-			final Optional<ComponentPersistencePacket> gv =
-				findComponent(o.ComponentPackets, "GlobalVariables");
-			if (!gv.isPresent()) continue;
-			final Object mData = gv.get().Variables.get("m_data");
-			if (mData instanceof Hashtable) {
-				return ((Number) ((Hashtable<?, ?>) mData).get(flag)).intValue();
-			}
+		final Optional<Property> entry = SaveModel.of(packets).inGameGlobal()
+			.flatMap(g -> g.component("GlobalVariables"))
+			.flatMap(gv -> gv.dictionary("m_data"))
+			.flatMap(dict -> dict.findEntry(flag));
+		if (entry.isPresent() && entry.get() instanceof SimpleProperty) {
+			return ((Number) ((SimpleProperty) entry.get()).value).intValue();
 		}
 
 		fail("no GlobalVariables found");
 		return -1;
 	}
 
-	private Map<String, Object> componentVars (
-		final ObjectPersistencePacket packet, final String component) {
-
-		final Optional<ComponentPersistencePacket> c =
-			findComponent(packet.ComponentPackets, component);
+	private Component component (final SaveObject object, final String component) {
+		final Optional<Component> c = object.component(component);
 		assertTrue(component + " missing", c.isPresent());
-		return c.get().Variables;
+		return c.get();
 	}
 }
