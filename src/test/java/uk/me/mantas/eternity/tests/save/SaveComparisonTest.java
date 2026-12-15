@@ -734,4 +734,30 @@ public class SaveComparisonTest extends TestHarness {
 		assertTrue(problems.getString(0), problems.getString(0).contains("could be read"));
 		assertTrue(hasSection(comparison, "other") || hasSection(comparison, "characters"));
 	}
+
+	@Test
+	public void largeAreaFilesAreComparedAcrossChunkBoundaries () throws Exception {
+		final File[] saves = pair();
+		final byte[] areaBytes = new byte[150 * 1024];
+		for (int i = 0; i < areaBytes.length; i++) {
+			areaBytes[i] = (byte) (i * 31);
+		}
+
+		final File areaBefore = new File(saves[0], "AR_0101_Chunk_Test.lvl");
+		final File areaAfter = new File(saves[1], "AR_0101_Chunk_Test.lvl");
+		FileUtils.writeByteArrayToFile(areaBefore, areaBytes);
+		FileUtils.writeByteArrayToFile(areaAfter, areaBytes);
+
+		assertFalse("identical multi-chunk area files should not appear",
+			hasSection(SaveComparison.compare(saves[0], saves[1]), "areas"));
+
+		// Flip only the very last byte past the 64 KB chunk boundary.
+		areaBytes[areaBytes.length - 1] ^= 0xFF;
+		FileUtils.writeByteArrayToFile(areaAfter, areaBytes);
+
+		final JSONObject comparison = SaveComparison.compare(saves[0], saves[1]);
+		assertTrue("last-byte change past chunk boundary must be detected",
+			hasSection(comparison, "areas"));
+		assertNotNull(row(group(section(comparison, "areas"), "Changed"), "Chunk Test"));
+	}
 }

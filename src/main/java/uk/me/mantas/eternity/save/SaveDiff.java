@@ -574,14 +574,34 @@ public final class SaveDiff {
 		final Property a, final Property b, final String at, final List<Leaf> out
 		, final List<Property[]> path) {
 
-		if (same(a, b)) {
+		if (a == b) {
 			return;
 		}
 
-		if (isNull(a) || isNull(b) || a instanceof SimpleProperty || b instanceof SimpleProperty
-			|| a.getClass() != b.getClass()) {
+		final boolean aNull = isNull(a);
+		final boolean bNull = isNull(b);
+		if (aNull && bNull) {
+			return;
+		}
 
-			out.add(new Leaf(at, isNull(a) ? null : a, isNull(b) ? null : b));
+		if (aNull || bNull) {
+			out.add(new Leaf(at, aNull ? null : a, bNull ? null : b));
+			return;
+		}
+
+		if (a instanceof SimpleProperty || b instanceof SimpleProperty) {
+			if (a instanceof SimpleProperty && b instanceof SimpleProperty
+				&& sameValue(((SimpleProperty) a).value, ((SimpleProperty) b).value)) {
+
+				return;
+			}
+
+			out.add(new Leaf(at, a, b));
+			return;
+		}
+
+		if (a.getClass() != b.getClass()) {
+			out.add(new Leaf(at, a, b));
 			return;
 		}
 

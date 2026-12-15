@@ -20,16 +20,15 @@ package uk.me.mantas.eternity.save;
 
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.io.AtomicFiles;
+import uk.me.mantas.eternity.save.model.Component;
+import uk.me.mantas.eternity.save.model.GuidList;
+import uk.me.mantas.eternity.save.model.ItemContainer;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
 import uk.me.mantas.eternity.serializer.DeserializedPackets;
 import uk.me.mantas.eternity.serializer.PacketDeserializer;
 import uk.me.mantas.eternity.serializer.ShortReadException;
-import uk.me.mantas.eternity.serializer.properties.CollectionProperty;
-import uk.me.mantas.eternity.serializer.properties.ComplexProperty;
-import uk.me.mantas.eternity.serializer.properties.DictionaryProperty;
 import uk.me.mantas.eternity.serializer.properties.Property;
-import uk.me.mantas.eternity.serializer.properties.SingleDimensionalArrayProperty;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -57,28 +56,17 @@ import java.util.UUID;
  *
  * <p>What goes on is always a copy with an ID of its own, so the same file can
  * go on twice, or into the save it came from; what it replaces goes to the
- * stash. Each item is judged on its own against the game's rules, so a
- * paladin's shield left behind for a wizard does not stop the rest:
- * {@code Equipment.HasEquipmentSlot} (no head slot for a godlike, a grimoire
- * slot for a wizard only, a pet slot for the main character only),
- * {@code CharacterStats.MaxWeaponSets} and {@code MaxQuickSlots},
- * {@code Equippable.RestrictedToClass} and soulbinding. {@link InventoryManager}
- * then makes the moves in one go and checks the end state against everything
- * it already checks, so nothing it would refuse can slip through.
+ * stash. Each item is judged on its own against {@link InventoryRules}, and
+ * {@link InventoryManager} applies all moves in one pass against the already
+ * deserialized world state.
  *
  * <p>A copy names none of the other objects its original did. An item whose
  * enchantment grants an ability lists that ability's object by ID
  * ({@code Equippable.AbilityModGuids}), and a pet its summoned creature
  * ({@code Summon.m_summons}); when the game finds none by those IDs it makes
  * its own -- {@code ItemModComponent.Initialize} for an enchantment,
- * {@code Summon.PerformSummoning} for a worn pet, whose creature takes the
- * prefab's own fixed ID -- where a copy in the save it came from would
- * otherwise have tied two items to one object.
- *
- * <p>The game knows the main character and every companion by the same ID in
- * every playthrough, so gear soulbound to the Watcher goes on the Watcher of
- * another playthrough, and a refusal names the owner as the save the gear is
- * going into knows them.
+ * {@code Summon.PerformSummoning} for a worn pet -- where a copy in the save
+ * it came from would otherwise have tied two items to one object.
  */
 public final class Loadout {
 	private static final Logger logger = Logger.getLogger(Loadout.class);
@@ -212,7 +200,7 @@ public final class Loadout {
 
 		final List<Property> objects = new ArrayList<>();
 		objects.add(character.property());
-		for (final String guid : gearOf(character.property())) {
+		for (final String guid : gearOf(character)) {
 			save.object(guid)
 				.map(SaveObject::property)
 				.filter(item -> !objects.contains(item))
@@ -229,10 +217,7 @@ public final class Loadout {
 		final File directory = file.getAbsoluteFile().getParentFile();
 		final File partial = File.createTempFile("EK-loadout", ".partial", directory);
 		try {
-			// The save's own leading count, which the write sets to what the
-			// file holds; the save is never written from this reading.
 			new DeserializedPackets(objects, read.getCount()).reserialize(partial);
-
 			AtomicFiles.moveReplace(partial, file);
 		} finally {
 			if (partial.exists() && !partial.delete()) {
@@ -244,11 +229,11 @@ public final class Loadout {
 	}
 
 	/** Every item ID a character wears, holds or keeps in a quick slot, in that order. */
-	private static List<String> gearOf (final Property character) {
+	private static List<String> gearOf (final SaveObject character) {
 		final List<String> gear = new ArrayList<>();
-		gear.addAll(guids(variable(character, "Equipment", "EquipmentSetSerialized")));
-		gear.addAll(guids(variable(character, "Equipment", "WeaponSetsSerialized")));
-		gear.addAll(guids(variable(character, QUICK, "SerializedItemList")));
+		gear.addAll(guidsLower(character, "Equipment", "EquipmentSetSerialized"));
+		gear.addAll(guidsLower(character, "Equipment", "WeaponSetsSerialized"));
+		gear.addAll(guidsLower(character, QUICK, "SerializedItemList"));
 		gear.removeIf(String::isEmpty);
 		return gear;
 	}
@@ -275,8 +260,7 @@ public final class Loadout {
 		}
 
 		final SaveModel packets = SaveModel.of(read.get());
-		final Property character = read.get().getPackets().get(0);
-		final Optional<SaveObject> object = SaveObject.of(character);
+		final Optional<SaveObject> object = SaveObject.of(read.get().getPackets().get(0));
 		if (!object.isPresent()
 			|| !object.get().component("Equipment").isPresent()
 			|| !object.get().component("CharacterStats").isPresent()) {
@@ -284,28 +268,29 @@ public final class Loadout {
 			throw notALoadout(file);
 		}
 
+		final SaveObject character = object.get();
 		final List<Slot> slots = new ArrayList<>();
-		final List<String> worn = guids(variable(character, "Equipment", "EquipmentSetSerialized"));
+		final List<String> worn = guidsLower(character, "Equipment", "EquipmentSetSerialized");
 		for (int i = 0; i < worn.size(); i++) {
 			slot(packets, Kind.WORN, i, worn.get(i), null, 1).ifPresent(slots::add);
 		}
 
-		final List<String> held = guids(variable(character, "Equipment", "WeaponSetsSerialized"));
+		final List<String> held = guidsLower(character, "Equipment", "WeaponSetsSerialized");
 		for (int i = 0; i < held.size(); i++) {
 			slot(packets, Kind.WEAPON, i, held.get(i), null, 1).ifPresent(slots::add);
 		}
 
-		final List<String> quick = guids(variable(character, QUICK, "SerializedItemList"));
-		final List<Property> entries = items(variable(character, QUICK, "ItemList"));
-		for (int i = 0; i < quick.size() && i < entries.size(); i++) {
-			final Property entry = entries.get(i);
-			slot(packets, Kind.QUICK, intField(entry, "uiSlot", i), quick.get(i)
-				, textField(entry, "BaseItem"), intField(entry, "stackSize", 1)).ifPresent(slots::add);
-		}
+		character.component(QUICK).flatMap(Component::itemContainer).ifPresent(quick -> {
+			for (int i = 0; i < quick.pairedSize(); i++) {
+				final ItemContainer.Entry entry = quick.entry(i);
+				slot(packets, Kind.QUICK, entry.slot().orElse(i), key(quick.guid(i))
+					, entry.baseItem().orElse(null), entry.stackSize()).ifPresent(slots::add);
+			}
+		});
 
 		slots.sort((a, b) -> a.kind != b.kind ? a.kind.compareTo(b.kind) : Integer.compare(a.index, b.index));
-		return new Loadout(file, key(object.get().id()), InventoryManager.characterName(object.get())
-			, enumName(variable(character, "CharacterStats", "CharacterClass")), slots);
+		return new Loadout(file, key(character.id()), InventoryRules.characterName(character)
+			, InventoryRules.enumName(character, "CharacterStats", "CharacterClass"), slots);
 	}
 
 	private static IOException notALoadout (final File file) {
@@ -325,12 +310,8 @@ public final class Loadout {
 			return Optional.empty();
 		}
 
-		final String prefab = item.get().name() == null ? "" : item.get().name().replace("(Clone)", "").trim();
-		final String bound = item.get().component("EquipmentSoulbind")
-			.flatMap(soulbind -> soulbind.get("BoundGuid"))
-			.map(String::valueOf)
-			.filter(value -> !EquipmentSlots.isEmptyGuid(value))
-			.orElse("");
+		final String prefab = InventoryRules.prefabName(item.get());
+		final String bound = InventoryRules.boundTo(item.get()).orElse("");
 
 		return Optional.of(new Slot(kind, index, key(guid), prefab
 			, baseItem == null || baseItem.isEmpty() ? null : baseItem, stack, key(bound)));
@@ -338,64 +319,40 @@ public final class Loadout {
 
 	// --------------------------------------------------------------- planning
 
-	/** What putting this on {@code characterId} would do, slot by slot. */
+	/** What putting this on {@code targetId} would do, slot by slot. */
 	public Plan plan (final List<Property> packets, final String targetId) {
-		final SaveModel save = SaveModel.of(packets);
+		return plan(SaveModel.of(packets), targetId);
+	}
+
+	private Plan plan (final SaveModel save, final String targetId) {
 		final SaveObject wearer = save.object(targetId)
 			.orElseThrow(() -> new IllegalArgumentException("There is no such character in this save."));
 
-		final Property target = wearer.property();
 		final String id = key(wearer.id());
 		final boolean player = wearer.isPlayer();
-		final String race = enumName(variable(target, "CharacterStats", "CharacterRace"));
-		final String characterClass = enumName(variable(target, "CharacterStats", "CharacterClass"));
-		final int weaponSets =
-			EquipmentSlots.BASE_WEAPON_SETS + intValue(variable(target, "CharacterStats", "BonusWeaponSets"));
-		final int quickSlots = 4 + intValue(variable(target, "CharacterStats", "BonusQuickSlots"));
+		final String race = InventoryRules.enumName(wearer, "CharacterStats", "CharacterRace");
+		final String characterClass = InventoryRules.enumName(wearer, "CharacterStats", "CharacterClass");
+		final int weaponSets = InventoryRules.maxWeaponSets(wearer);
+		final int quickSlots = InventoryRules.maxQuickSlots(wearer);
 
-		final List<String> worn = guids(variable(target, "Equipment", "EquipmentSetSerialized"));
-		final List<String> held = guids(variable(target, "Equipment", "WeaponSetsSerialized"));
-		final Map<Integer, String> quick = tiles(target);
+		final List<String> worn = guidsLower(wearer, "Equipment", "EquipmentSetSerialized");
+		final List<String> held = guidsLower(wearer, "Equipment", "WeaponSetsSerialized");
+		final Map<Integer, String> quick = quickTiles(wearer);
 
 		final List<Fit> fits = new ArrayList<>();
 		for (final Slot slot : slots) {
-			String reason = null;
-			switch (slot.kind) {
-				case WORN:
-					if (slot.index == EquipmentSlots.HEAD && "Godlike".equals(race)) {
-						reason = "no head slot (godlike)";
-					} else if (slot.index == EquipmentSlots.GRIMOIRE && !"Wizard".equals(characterClass)) {
-						reason = "only wizards have a grimoire slot";
-					} else if (slot.index == EquipmentSlots.PET && !player) {
-						reason = "only the main character has a pet slot";
-					} else if (slot.index >= worn.size()) {
-						reason = "no such slot";
-					} else if (slot.index == EquipmentSlots.CAPE) {
-						reason = "the game no longer uses the cape slot";
-					}
-					break;
-
-				case WEAPON:
-					if (slot.index / 2 >= weaponSets || slot.index >= held.size()) {
-						reason = "weapon set " + EquipmentSlots.weaponSetRoman(slot.index / 2) + " is locked";
-					}
-					break;
-
-				default:
-					if (slot.index >= quickSlots) {
-						reason = "quick slot " + (slot.index + 1) + " is locked";
-					}
-			}
+			String reason = slotReason(slot, player, race, characterClass, worn.size(), weaponSets
+				, held.size(), quickSlots);
 
 			if (reason == null) {
-				reason = classReason(slot, characterClass);
+				reason = InventoryRules.classRefusal(slot.prefab, characterClass);
 			}
 
 			// The main character and every companion have the same ID in every
 			// playthrough, so the owner is named as this save knows them.
 			if (reason == null && !slot.boundTo.isEmpty() && !slot.boundTo.equals(id)) {
 				reason = "soulbound to " + save.object(slot.boundTo)
-					.map(InventoryManager::characterName)
+					.map(InventoryRules::characterName)
 					.orElse(slot.boundTo.equals(this.characterId) ? characterName : "someone else");
 			}
 
@@ -410,8 +367,36 @@ public final class Loadout {
 			fits.add(new Fit(slot, reason, replaces));
 		}
 
-		// A set goes on whole: a hand the loadout leaves empty comes empty, so
-		// a two-hander never ends up beside someone else's shield.
+		return new Plan(fits, clearedHands(fits, held));
+	}
+
+	private static String slotReason (
+		final Slot slot, final boolean player, final String race, final String characterClass
+		, final int wornSize, final int weaponSets, final int heldSize, final int quickSlots) {
+
+		switch (slot.kind) {
+			case WORN:
+				return InventoryRules.wornSlotRefusal(player, race, characterClass, slot.index, wornSize);
+
+			case WEAPON:
+				if (slot.index / 2 >= weaponSets || slot.index >= heldSize) {
+					return "weapon set " + EquipmentSlots.weaponSetRoman(slot.index / 2) + " is locked";
+				}
+				return null;
+
+			default:
+				if (slot.index >= quickSlots) {
+					return "quick slot " + (slot.index + 1) + " is locked";
+				}
+				return null;
+		}
+	}
+
+	/**
+	 * A weapon set goes on whole: any hand the loadout leaves empty comes off
+	 * to the stash so a two-hander never ends up beside someone else's shield.
+	 */
+	private static List<String> clearedHands (final List<Fit> fits, final List<String> held) {
 		final List<String> cleared = new ArrayList<>();
 		for (int set = 0; set * 2 + 1 < held.size(); set++) {
 			final boolean[] filled = new boolean[2];
@@ -430,56 +415,39 @@ public final class Loadout {
 			}
 		}
 
-		return new Plan(fits, cleared);
-	}
-
-	/** {@code Equippable.RestrictedToClass}, from the item catalog. */
-	private static String classReason (final Slot slot, final String characterClass) {
-		final List<String> classes = ItemCatalog.getInstance().lookup(slot.prefab)
-			.map(entry -> entry.classes)
-			.orElse(Collections.emptyList());
-
-		if (classes.isEmpty() || classes.contains(characterClass)) {
-			return null;
-		}
-
-		final List<String> plural = new ArrayList<>();
-		classes.forEach(name -> plural.add(name.toLowerCase(Locale.ROOT) + "s"));
-		final String list = plural.size() == 1 ? plural.get(0)
-			: String.join(", ", plural.subList(0, plural.size() - 1)) + " and " + plural.get(plural.size() - 1);
-		return "for " + list + " only";
+		return cleared;
 	}
 
 	// ----------------------------------------------------------- putting it on
 
 	/**
-	 * Puts on {@code characterId} every item {@link #plan} says can go, as
-	 * copies: in through the stash, then on, with whatever they replace
-	 * left in the stash.
+	 * Puts on {@code targetId} every item {@link #plan} says can go, as copies:
+	 * in through the stash, then on, with whatever they replace left in the
+	 * stash. Deserializes {@code MobileObjects.save} only once.
 	 *
 	 * @return what stopped it, in words, or nothing when it went on
 	 */
 	public Optional<String> putOn (final File saveDirectory, final String targetId) throws IOException {
-		final List<Property> packets = worldOf(saveDirectory).getPackets();
-		final Plan plan = plan(packets, targetId);
+		final DeserializedPackets world = worldOf(saveDirectory);
+		final SaveModel save = SaveModel.of(world);
+		final Plan plan = plan(save, targetId);
 		if (plan.fitting() == 0) {
 			return Optional.of("None of this loadout can go on that character.");
 		}
 
-		final SaveModel save = SaveModel.of(packets);
 		final Optional<SaveObject> player = save.player();
 		if (!player.isPresent()) {
 			return Optional.of("This save has no main character, so no stash to put things in.");
 		}
 
 		final String stashHolder = player.get().id();
-		final Property wearer = save.object(targetId).get().property();
-		final String target = save.object(targetId).get().id();
+		final SaveObject wearer = save.object(targetId).get();
+		final String target = wearer.id();
 
 		// The items come from the file afresh each time: what goes on is a
 		// copy, and two calls must not hand the save the same objects twice.
-		final List<Property> fromFile = new PacketDeserializer(file).deserialize()
-			.orElseThrow(() -> notALoadout(file)).getPackets();
+		final SaveModel fromFile = SaveModel.of(new PacketDeserializer(file).deserialize()
+			.orElseThrow(() -> notALoadout(file)));
 
 		final List<InventoryManager.Change> carryIn = new ArrayList<>();
 		final List<InventoryManager.Change> takeOff = new ArrayList<>();
@@ -522,7 +490,7 @@ public final class Loadout {
 			}
 		}
 
-		final List<String> held = guids(variable(wearer, "Equipment", "WeaponSetsSerialized"));
+		final List<String> held = guidsLower(wearer, "Equipment", "WeaponSetsSerialized");
 		for (final String cleared : plan.cleared) {
 			takeOff.add(InventoryManager.Change.unequipWeapon(
 				target, held.indexOf(cleared), cleared, stashHolder, STASH, -1));
@@ -533,7 +501,7 @@ public final class Loadout {
 		changes.addAll(putOn);
 
 		final InventoryManager manager = new InventoryManager(saveDirectory);
-		if (manager.apply(changes)) {
+		if (manager.apply(world, new File(saveDirectory, WORLD), changes)) {
 			logger.info("Put %d of %s's items on %s.%n", plan.fitting(), characterName, target);
 			return Optional.empty();
 		}
@@ -544,39 +512,30 @@ public final class Loadout {
 
 	/**
 	 * One of the file's items as a new object: its ID rewritten wherever the
-	 * object names it, and the other objects it named forgotten (see the
-	 * class comment).
+	 * object names it, and references to spawned mod abilities / summons cleared.
 	 */
-	private static Optional<Property> copyOf (final List<Property> fromFile, final String guid, final String fresh) {
-		final Optional<Property> item = SaveModel.of(fromFile).object(guid).map(SaveObject::property);
+	private static Optional<Property> copyOf (final SaveModel fromFile, final String guid, final String fresh) {
+		final Optional<SaveObject> item = fromFile.object(guid);
 		if (!item.isPresent()) {
 			return Optional.empty();
 		}
 
 		final Map<String, UUID> remap = new HashMap<>();
 		remap.put(guid, UUID.fromString(fresh));
-		GuidRemap.rewrite(Collections.singletonList(item.get()), remap);
+		GuidRemap.rewrite(Collections.singletonList(item.get().property()), remap);
 
 		// Equippable, Weapon, Shield and the rest each name their mod
 		// abilities, and a Summon its creatures.
-		for (final Object component : components(item.get())) {
-			for (final String other : new String[] {"AbilityModGuids", "m_summons"}) {
-				final Optional<Property> list = ((ComplexProperty) component)
-					.<DictionaryProperty>findProperty("Variables")
-					.flatMap(variables -> variables.<Property>findEntry(other));
-
-				if (list.isPresent() && list.get() instanceof CollectionProperty) {
-					((CollectionProperty) list.get()).items.clear();
-				}
-			}
+		for (final Component component : item.get().components()) {
+			component.collection("AbilityModGuids").ifPresent(list -> list.items.clear());
+			component.collection("m_summons").ifPresent(list -> list.items.clear());
 		}
 
-		return item;
+		return Optional.of(item.get().property());
 	}
 
-	// ------------------------------------------------------------------ reading
+	// ---------------------------------------------------------------- helpers
 
-	/** A save's world state, whole, or a refusal saying why not. */
 	private static DeserializedPackets worldOf (final File saveDirectory) throws IOException {
 		final File world = new File(saveDirectory, WORLD);
 		if (!world.isFile()) {
@@ -587,88 +546,38 @@ public final class Loadout {
 			.orElseThrow(() -> new IOException("The save's world state could not be read."));
 	}
 
-	private static List<?> components (final Property packet) {
-		final Optional<Property> list = ((ComplexProperty) packet).findProperty("ComponentPackets");
-		return list.isPresent() && list.get() instanceof SingleDimensionalArrayProperty
-			? ((SingleDimensionalArrayProperty) list.get()).items : Collections.emptyList();
-	}
+	private static List<String> guidsLower (
+		final SaveObject character, final String component, final String variable) {
 
-	/** A component's variable, or null. */
-	static Property variable (final Property packet, final String component, final String name) {
-		return SaveObject.of(packet)
-			.flatMap(o -> o.component(component))
-			.flatMap(c -> c.variable(name))
-			.orElse(null);
-	}
+		final List<String> raw = character.component(component)
+			.flatMap(c -> c.guidList(variable))
+			.map(GuidList::guids)
+			.orElse(Collections.emptyList());
 
-	private static List<Property> items (final Property list) {
-		return list instanceof CollectionProperty ? ((CollectionProperty) list).items : Collections.emptyList();
-	}
-
-	/** A list of IDs, lower case, empty for an empty slot. */
-	private static List<String> guids (final Property list) {
-		final List<String> guids = new ArrayList<>();
-		for (final Property item : items(list)) {
-			final String guid = item == null || item.obj == null ? "" : key(item.obj.toString());
-			guids.add(EquipmentSlots.isEmptyGuid(guid) ? "" : guid);
+		final List<String> lowered = new ArrayList<>(raw.size());
+		for (final String guid : raw) {
+			lowered.add(key(guid));
 		}
-
-		return guids;
+		return lowered;
 	}
 
-	/** A character's quick items by their tile. */
-	private static Map<Integer, String> tiles (final Property character) {
-		final List<String> ids = guids(variable(character, QUICK, "SerializedItemList"));
-		final List<Property> entries = items(variable(character, QUICK, "ItemList"));
+	private static Map<Integer, String> quickTiles (final SaveObject character) {
 		final Map<Integer, String> tiles = new LinkedHashMap<>();
-		for (int i = 0; i < ids.size() && i < entries.size(); i++) {
-			tiles.put(intField(entries.get(i), "uiSlot", i), ids.get(i));
-		}
-
+		character.component(QUICK).flatMap(Component::itemContainer).ifPresent(quick -> {
+			for (int i = 0; i < quick.pairedSize(); i++) {
+				tiles.put(quick.entry(i).slot().orElse(i), key(quick.guid(i)));
+			}
+		});
 		return tiles;
 	}
 
-	private static int stackOn (final Property character, final String guid) {
-		final List<String> ids = guids(variable(character, QUICK, "SerializedItemList"));
-		final List<Property> entries = items(variable(character, QUICK, "ItemList"));
-		final int index = ids.indexOf(key(guid));
-		return index < 0 || index >= entries.size() ? 1 : intField(entries.get(index), "stackSize", 1);
-	}
-
-	// stackSize, not StackSize: the two are serialized separately (invariant 14).
-	private static int intField (final Property entry, final String name, final int otherwise) {
-		if (!(entry instanceof ComplexProperty)) {
-			return otherwise;
-		}
-
-		for (final Property field : ((ComplexProperty) entry).properties) {
-			if (field != null && name.equals(field.name) && field.obj instanceof Integer) {
-				return (Integer) field.obj;
-			}
-		}
-
-		return otherwise;
-	}
-
-	private static String textField (final Property entry, final String name) {
-		if (entry instanceof ComplexProperty) {
-			for (final Property field : ((ComplexProperty) entry).properties) {
-				if (field != null && name.equals(field.name) && field.obj != null) {
-					return field.obj.toString();
-				}
-			}
-		}
-
-		return null;
-	}
-
-	private static int intValue (final Property property) {
-		return property != null && property.obj instanceof Integer ? (Integer) property.obj : 0;
-	}
-
-	private static String enumName (final Property property) {
-		return property == null || property.obj == null ? ""
-			: property.obj instanceof Enum ? ((Enum<?>) property.obj).name() : property.obj.toString();
+	private static int stackOn (final SaveObject character, final String guid) {
+		return character.component(QUICK).flatMap(Component::itemContainer)
+			.map(quick -> {
+				final int index = quick.indexOf(guid);
+				return index < 0 || index >= quick.pairedSize() ? 1 : quick.entry(index).stackSize();
+			})
+			.orElse(1);
 	}
 
 	private static String key (final String guid) {

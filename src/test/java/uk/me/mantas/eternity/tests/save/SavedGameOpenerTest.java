@@ -35,6 +35,7 @@ import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.game.*;
 import uk.me.mantas.eternity.handlers.OpenSavedGame;
+import uk.me.mantas.eternity.save.CharacterExtractor;
 import uk.me.mantas.eternity.save.GameText;
 import uk.me.mantas.eternity.save.ItemCatalog;
 import uk.me.mantas.eternity.save.StrongholdCatalog;
@@ -852,13 +853,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		final List<SaveObject> gameObjects = ImmutableList.of(
 			noObjectID, startsWithCompanion, startsWithLowercaseCompanion, startsWithPlayer);
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
-		final ExposedClass exposedOpener = expose(savedGameOpener);
-
-		final Map<Object, Class> argMap = new HashMap<>();
-		argMap.put(gameObjects, List.class);
-
-		final Map<String, SaveObject> characters = exposedOpener.call("extractCharacters", argMap);
+		final Map<String, SaveObject> characters = CharacterExtractor.extractCharacters(gameObjects);
 		assertEquals(3, characters.size());
 		assertSame(startsWithCompanion, characters.get("Key_A"));
 		assertSame(startsWithLowercaseCompanion, characters.get("Key_C"));
@@ -873,9 +868,7 @@ public class SavedGameOpenerTest extends TestHarness {
 
 		mockSettings();
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
-		final ExposedClass exposedOpener = expose(savedGameOpener);
-		final String result = exposedOpener.call("extractPortrait", packet, false);
+		final String result = CharacterExtractor.extractPortrait(packet, false);
 
 		assertEquals("", result);
 	}
@@ -888,9 +881,7 @@ public class SavedGameOpenerTest extends TestHarness {
 
 		mockSettings.json = new JSONObject();
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
-		final ExposedClass exposedOpener = expose(savedGameOpener);
-		final String result = exposedOpener.call("extractPortrait", packet, false);
+		final String result = CharacterExtractor.extractPortrait(packet, false);
 
 		assertEquals("", result);
 	}
@@ -898,7 +889,7 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void extractPortraitTestPortraitNotFound () throws URISyntaxException {
 		final Settings mockSettings = mockSettings();
-		final Logger mockLogger = interceptLogging(SavedGameOpener.class);
+		final Logger mockLogger = interceptLogging(CharacterExtractor.class);
 		final File testResources = new File(getClass().getResource("/").toURI());
 
 		final SaveObject packet = fakeObject("Player_A", "p1"
@@ -906,9 +897,7 @@ public class SavedGameOpenerTest extends TestHarness {
 
 		mockSettings.json = new JSONObject().put("gameLocation", testResources.getAbsolutePath());
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
-		final ExposedClass exposedOpener = expose(savedGameOpener);
-		final String result = exposedOpener.call("extractPortrait", packet, false);
+		final String result = CharacterExtractor.extractPortrait(packet, false);
 
 		final ArgumentCaptor<String> argument = ArgumentCaptor.forClass(String.class);
 		verify(mockLogger).error(anyString(), argument.capture());
@@ -919,7 +908,7 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void extractPortraitTestUnmappedCompanion () throws URISyntaxException {
 		final Settings mockSettings = mockSettings();
-		final Logger mockLogger = interceptLogging(SavedGameOpener.class);
+		final Logger mockLogger = interceptLogging(CharacterExtractor.class);
 		final File testResources = new File(getClass().getResource("/").toURI());
 		final String companionPortraitPath =
 			Environment.getInstance().config().companionPortraitPath();
@@ -934,9 +923,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		final SaveObject packet = fakeObject("Companion_Unmapped", "c1"
 			, ComponentBuilder.of("Portrait").build());
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
-		final ExposedClass exposedOpener = expose(savedGameOpener);
-		final String result = exposedOpener.call("extractPortrait", packet, true);
+		final String result = CharacterExtractor.extractPortrait(packet, true);
 
 		final ArgumentCaptor<String> argument = ArgumentCaptor.forClass(String.class);
 		verify(mockLogger).error(anyString(), argument.capture());
@@ -947,7 +934,7 @@ public class SavedGameOpenerTest extends TestHarness {
 	@Test
 	public void extractPortraitTestMappedCompanion () throws URISyntaxException {
 		final Settings mockSettings = mockSettings();
-		final Logger mockLogger = interceptLogging(SavedGameOpener.class);
+		final Logger mockLogger = interceptLogging(CharacterExtractor.class);
 		final File testResources = new File(getClass().getResource("/").toURI());
 		final String companionPortraitPath =
 			Environment.getInstance().config().companionPortraitPath();
@@ -962,9 +949,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		final SaveObject packet = fakeObject("Companion_Grieving_Mother", "c1"
 			, ComponentBuilder.of("Portrait").build());
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
-		final ExposedClass exposedOpener = expose(savedGameOpener);
-		final String result = exposedOpener.call("extractPortrait", packet, true);
+		final String result = CharacterExtractor.extractPortrait(packet, true);
 
 		final ArgumentCaptor<String> argument = ArgumentCaptor.forClass(String.class);
 		verify(mockLogger).error(anyString(), argument.capture());
@@ -974,32 +959,26 @@ public class SavedGameOpenerTest extends TestHarness {
 
 	@Test
 	public void detectDeadTest () {
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
-		final ExposedClass exposedOpener = expose(savedGameOpener);
-
 		final SaveObject empty = fakeObject("Player_A", "p1"
 			, ComponentBuilder.of("Health").build());
-		assertFalse((boolean) exposedOpener.call("detectDead", empty));
+		assertFalse(CharacterExtractor.detectDead(empty));
 
 		final SaveObject alive = fakeObject("Player_A", "p1"
 			, ComponentBuilder.of("Health").floating("CurrentHealth", 1f).build());
-		assertFalse((boolean) exposedOpener.call("detectDead", alive));
+		assertFalse(CharacterExtractor.detectDead(alive));
 
 		final SaveObject dead = fakeObject("Player_A", "p1"
 			, ComponentBuilder.of("Health").floating("CurrentHealth", 0f).build());
-		assertTrue((boolean) exposedOpener.call("detectDead", dead));
+		assertTrue(CharacterExtractor.detectDead(dead));
 	}
 
 	@Test
 	public void extractNameTest () {
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
-		final ExposedClass exposedOpener = expose(savedGameOpener);
-
-		assertEquals("", exposedOpener.call("extractName", fakeObject("NoUnderscore", "p1")));
+		assertEquals("", CharacterExtractor.extractName(fakeObject("NoUnderscore", "p1")));
 		assertEquals("HasUnderscore"
-			, exposedOpener.call("extractName", fakeObject("Player_HasUnderscore", "p1")));
+			, CharacterExtractor.extractName(fakeObject("Player_HasUnderscore", "p1")));
 		assertEquals("HasBracket"
-			, exposedOpener.call("extractName", fakeObject("Player_HasBracket(Clone)_1", "p1")));
+			, CharacterExtractor.extractName(fakeObject("Player_HasBracket(Clone)_1", "p1")));
 	}
 
 	@Test
@@ -1013,12 +992,9 @@ public class SavedGameOpenerTest extends TestHarness {
 			.raw("NotSupported", simple(null, new byte[0]))
 			.build();
 
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
-		final ExposedClass exposedOpener = expose(savedGameOpener);
-
 		final SaveObject withoutStats = fakeObject("Player_A", "p1", notStatsComponent);
-		Optional<Map<String, Object>> result =
-			exposedOpener.call("extractCharacterStats", withoutStats);
+		Optional<Map<String, JSONObject>> result =
+			CharacterExtractor.extractCharacterStats(withoutStats);
 		assertFalse(result.isPresent());
 
 		final SaveObject withStats = fakeObject("Player_A", "p1", notStatsComponent);
@@ -1027,7 +1003,7 @@ public class SavedGameOpenerTest extends TestHarness {
 		components.items.add(new NullProperty(null));
 		components.items.add(statsComponent);
 
-		result = exposedOpener.call("extractCharacterStats", withStats);
+		result = CharacterExtractor.extractCharacterStats(withStats);
 		assertTrue(result.isPresent());
 		assertEquals(
 			"{\"type\":\"java.lang.Integer\",\"value\":1}"
@@ -1046,13 +1022,10 @@ public class SavedGameOpenerTest extends TestHarness {
 
 	@Test
 	public void detectCompanionTest () {
-		final SavedGameOpener savedGameOpener = new SavedGameOpener("404");
-		final ExposedClass exposedOpener = expose(savedGameOpener);
-
-		assertTrue((boolean) exposedOpener.call("detectCompanion", fakeObject("Companion_Calisca", "c1")));
-		assertTrue((boolean) exposedOpener.call("detectCompanion", fakeObject("companion_Heodan", "c2")));
-		assertFalse((boolean) exposedOpener.call("detectCompanion", fakeObject("Companion_Generic_(Clone)_1", "c3")));
-		assertFalse((boolean) exposedOpener.call("detectCompanion", fakeObject("Player_Fyorl", "p1")));
+		assertTrue(CharacterExtractor.detectCompanion(fakeObject("Companion_Calisca", "c1")));
+		assertTrue(CharacterExtractor.detectCompanion(fakeObject("companion_Heodan", "c2")));
+		assertFalse(CharacterExtractor.detectCompanion(fakeObject("Companion_Generic_(Clone)_1", "c3")));
+		assertFalse(CharacterExtractor.detectCompanion(fakeObject("Player_Fyorl", "p1")));
 	}
 
 	private static final class ExtractCurrencySetup {
@@ -1127,61 +1100,33 @@ public class SavedGameOpenerTest extends TestHarness {
 
 	@Test
 	public void recordTypeTest () {
-		final ExposedClass exposedOpener = expose(SavedGameOpener.class);
 		final EternityDateTime dateTime = new EternityDateTime();
 		final EternityTimeInterval timeInterval = new EternityTimeInterval();
-		final Map<Object, Class> argMap = new HashMap<>();
 
 		dateTime.TotalSeconds = 42;
 		timeInterval.SerializedSeconds = 42;
 
-		argMap.put(1, Object.class);
-		final JSONObject intTest = exposedOpener.call("recordType", argMap);
-		assertEquals("{\"type\":\"java.lang.Integer\",\"value\":1}", intTest.toString());
-
-		argMap.clear();
-		argMap.put(1d, Object.class);
-		final JSONObject dblTest = exposedOpener.call("recordType", argMap);
-		assertEquals("{\"type\":\"java.lang.Double\",\"value\":1}", dblTest.toString());
-
-		argMap.clear();
-		argMap.put(true, Object.class);
-		final JSONObject boolTest = exposedOpener.call("recordType", argMap);
-		assertEquals("{\"type\":\"java.lang.Boolean\",\"value\":true}", boolTest.toString());
-
-		argMap.clear();
-		argMap.put("str", Object.class);
-		final JSONObject strTest = exposedOpener.call("recordType", argMap);
-		assertEquals("{\"type\":\"java.lang.String\",\"value\":\"str\"}", strTest.toString());
-
-		argMap.clear();
-		argMap.put(UnsignedInteger.valueOf(Integer.MAX_VALUE + 1L), Object.class);
-		final JSONObject uintTest = exposedOpener.call("recordType", argMap);
+		assertEquals("{\"type\":\"java.lang.Integer\",\"value\":1}"
+			, CharacterExtractor.recordType(1).toString());
+		assertEquals("{\"type\":\"java.lang.Double\",\"value\":1}"
+			, CharacterExtractor.recordType(1d).toString());
+		assertEquals("{\"type\":\"java.lang.Boolean\",\"value\":true}"
+			, CharacterExtractor.recordType(true).toString());
+		assertEquals("{\"type\":\"java.lang.String\",\"value\":\"str\"}"
+			, CharacterExtractor.recordType("str").toString());
 		assertEquals(
 			"{\"type\":\"com.google.common.primitives.UnsignedInteger\",\"value\":2147483648}"
-			, uintTest.toString());
-
-		argMap.clear();
-		argMap.put(Enum.ONE, Object.class);
-		final JSONObject enumTest = exposedOpener.call("recordType", argMap);
+			, CharacterExtractor.recordType(UnsignedInteger.valueOf(Integer.MAX_VALUE + 1L)).toString());
 		assertEquals(
 			"{\"type\":\"uk.me.mantas.eternity.tests.save.SavedGameOpenerTest$Enum\""
 			+ ",\"value\":\"ONE\"}"
-			, enumTest.toString());
-
-		argMap.clear();
-		argMap.put(dateTime, Object.class);
-		final JSONObject dateTimeTest = exposedOpener.call("recordType", argMap);
+			, CharacterExtractor.recordType(Enum.ONE).toString());
 		assertEquals(
 			"{\"type\":\"uk.me.mantas.eternity.game.EternityDateTime\",\"value\":42}"
-			, dateTimeTest.toString());
-
-		argMap.clear();
-		argMap.put(timeInterval, Object.class);
-		final JSONObject timeIntervalTest = exposedOpener.call("recordType", argMap);
+			, CharacterExtractor.recordType(dateTime).toString());
 		assertEquals(
 			"{\"type\":\"uk.me.mantas.eternity.game.EternityTimeInterval\",\"value\":42}"
-			, timeIntervalTest.toString());
+			, CharacterExtractor.recordType(timeInterval).toString());
 	}
 
 	@Test
@@ -1220,11 +1165,8 @@ public class SavedGameOpenerTest extends TestHarness {
 				.nothing("NullEntry")
 				.build());
 
-		final SavedGameOpener opener = new SavedGameOpener("");
-		final ExposedClass exposedInstance = expose(opener);
-		final Map<Object, Class> charArgs = new LinkedHashMap<>();
-		charArgs.put(new AbstractMap.SimpleEntry<>("guid-1", ch), Map.Entry.class);
-		final Optional<JSONObject> charJson = exposedInstance.call("charactersToJSON", charArgs);
+		final Optional<JSONObject> charJson =
+			CharacterExtractor.toJSON(new AbstractMap.SimpleEntry<>("guid-1", ch));
 		assertTrue(charJson.isPresent());
 		assertEquals(5, charJson.get().getInt("level"));
 	}
@@ -1244,12 +1186,7 @@ public class SavedGameOpenerTest extends TestHarness {
 
 		final SaveObject durance = fakeObject("Companion_GGP(Clone)", "c1");
 
-		final SavedGameOpener opener = new SavedGameOpener("");
-		final ExposedClass exposed = expose(opener);
-		final Map<Object, Class> args = new LinkedHashMap<>();
-		args.put(durance, SaveObject.class);
-		args.put(true, boolean.class);
-		final String encoded = exposed.call("extractPortrait", args);
+		final String encoded = CharacterExtractor.extractPortrait(durance, true);
 		assertEquals(java.util.Base64.getEncoder().encodeToString(durancePng), encoded);
 	}
 }

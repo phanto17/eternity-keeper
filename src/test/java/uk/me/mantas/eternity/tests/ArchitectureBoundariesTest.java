@@ -123,4 +123,25 @@ public class ArchitectureBoundariesTest extends TestHarness {
 		assertTrue("factory/ should be retired, found: " + Arrays.toString(remaining)
 			, remaining == null || remaining.length == 0);
 	}
+
+	@Test
+	public void noProductionJavaFileExceedsLineCeiling () throws IOException {
+		final int maxLines = 700;
+		final List<String> oversized = new ArrayList<>();
+		try (Stream<Path> walk = Files.walk(MAIN_ROOT)) {
+			final List<Path> files = new ArrayList<>();
+			walk.filter(p -> p.toString().endsWith(".java")).forEach(files::add);
+			assertFalse("expected Java files under " + MAIN_ROOT, files.isEmpty());
+
+			for (final Path file : files) {
+				final int lineCount = Files.readAllLines(file, StandardCharsets.UTF_8).size();
+				if (lineCount > maxLines) {
+					oversized.add(MAIN_ROOT.relativize(file) + " (" + lineCount + " lines > " + maxLines + ")");
+				}
+			}
+		}
+
+		assertTrue("Decompose oversized production files:\n" + String.join("\n", oversized)
+			, oversized.isEmpty());
+	}
 }

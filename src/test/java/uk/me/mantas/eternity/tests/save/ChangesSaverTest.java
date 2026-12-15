@@ -35,6 +35,7 @@ import uk.me.mantas.eternity.handlers.SaveWriteRequestAdapter;
 import uk.me.mantas.eternity.save.ChangesSaver;
 import uk.me.mantas.eternity.save.SaveBackups;
 import uk.me.mantas.eternity.save.SaveInfoXml;
+import uk.me.mantas.eternity.save.SaveScalarWriter;
 import uk.me.mantas.eternity.save.model.Component;
 import uk.me.mantas.eternity.save.model.SaveModel;
 import uk.me.mantas.eternity.save.model.SaveObject;
@@ -724,49 +725,32 @@ public class ChangesSaverTest extends TestHarness {
 	private static void updateVariables (
 		final DictionaryProperty variables, final Map<String, String> updates) throws Exception {
 
-		final Method update = ChangesSaver.class.getDeclaredMethod(
-			"updateVariables", DictionaryProperty.class, Map.class);
-		update.setAccessible(true);
-		try {
-			update.invoke(null, variables, updates);
-		} catch (final InvocationTargetException e) {
-			throw (Exception) e.getCause();
-		}
+		SaveScalarWriter.updateVariables(variables, updates);
 	}
 
 	@Test
-	public void updateValueTest () {
-		final ExposedClass exposedSaver = expose(ChangesSaver.class);
+	public void updateValueTest () throws Exception {
 		final SimpleProperty simpleProperty = new SimpleProperty("IntField", new TypePair(int.class, null));
 		final ComplexProperty complexProperty = new ComplexProperty("DateRef", new TypePair(EternityDateTime.class, null));
 		final ComplexProperty referencedProperty = new ComplexProperty("DateTarget", new TypePair(EternityDateTime.class, null));
 		final SimpleProperty dateTimeField = new SimpleProperty("TotalSeconds", new TypePair(int.class, null));
 		final SimpleProperty timeIntervalField = new SimpleProperty("SerializedSeconds", new TypePair(int.class, null));
-		final Map<Object, Class> argMap = new LinkedHashMap<>();
 
 		simpleProperty.value = 1;
 		simpleProperty.obj = 1;
-		argMap.put(simpleProperty, Property.class);
-		argMap.put("42", String.class);
-		exposedSaver.call("updateValue", argMap);
+		SaveScalarWriter.updateValue(simpleProperty, "42");
 		assertEquals(42, simpleProperty.value);
 
-		argMap.clear();
 		complexProperty.reference = new Reference(1);
 		complexProperty.reference.target = referencedProperty;
 		referencedProperty.properties.add(dateTimeField);
-		argMap.put(complexProperty, Property.class);
-		argMap.put("100", String.class);
-		exposedSaver.call("updateValue", argMap);
+		SaveScalarWriter.updateValue(complexProperty, "100");
 		assertEquals(100, dateTimeField.value);
 
-		argMap.clear();
 		final ComplexProperty intervalProperty =
 			new ComplexProperty("Span", new TypePair(EternityTimeInterval.class, null));
 		intervalProperty.properties.add(timeIntervalField);
-		argMap.put(intervalProperty, Property.class);
-		argMap.put("2000", String.class);
-		exposedSaver.call("updateValue", argMap);
+		SaveScalarWriter.updateValue(intervalProperty, "2000");
 		assertEquals(2000, timeIntervalField.value);
 	}
 

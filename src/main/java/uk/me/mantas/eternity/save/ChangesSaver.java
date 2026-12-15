@@ -18,60 +18,29 @@
 
 package uk.me.mantas.eternity.save;
 
-import net.lingala.zip4j.ZipFile;
-import net.lingala.zip4j.exception.ZipException;
-import net.lingala.zip4j.model.ZipParameters;
 import org.apache.commons.io.FileUtils;
 import org.json.JSONException;
 import uk.me.mantas.eternity.Logger;
 import uk.me.mantas.eternity.Settings;
 import uk.me.mantas.eternity.environment.Environment;
 import uk.me.mantas.eternity.environment.WorkingSave;
-import uk.me.mantas.eternity.game.EternityDateTime;
-import uk.me.mantas.eternity.game.EternityTimeInterval;
-import uk.me.mantas.eternity.io.AtomicFiles;
-import uk.me.mantas.eternity.save.model.Component;
-import uk.me.mantas.eternity.save.model.SaveModel;
-import uk.me.mantas.eternity.save.model.SaveObject;
-import uk.me.mantas.eternity.save.model.TypedValue;
-import uk.me.mantas.eternity.serializer.DeserializedPackets;
-import uk.me.mantas.eternity.serializer.PacketDeserializer;
-import uk.me.mantas.eternity.serializer.WriteRefusedException;
-import uk.me.mantas.eternity.serializer.properties.*;
+import uk.me.mantas.eternity.serializer.properties.Property;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.*;
-import java.util.stream.Collectors;
-
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
- * Persists scalar and structural modifications from the working save directory
- * into a packaged {@code .savegame} archive.
- *
- * <p>Headless domain service: receives an already-validated
- * {@link SaveWriteCommand} and returns a {@link SaveWriteResult}, with no
- * dependency on JCEF or bridge handlers.
+ * Orchestrates persisting scalar and structural modifications from the working
+ * save directory into a packaged {@code .savegame} archive, delegating scalar
+ * writes to {@link SaveScalarWriter} and cloning/packaging to
+ * {@link SaveArchiveService}.
  */
 public class ChangesSaver {
 	private static final Logger logger = Logger.getLogger(ChangesSaver.class);
-	private final SaveWriteCommand command;
-
-	/** Creates a writer from an already validated typed command. */
-	public ChangesSaver (final SaveWriteCommand command) {
-		this.command = Objects.requireNonNull(command, "command");
-	}
-
-	// The main character's name as the save now holds it: the Player_
-	// object's CharacterStats.OverrideName, read from the property tree, which
-	// is what an edit changes (the packets' own objects keep the old value).
-	private static Optional<String> mainCharacterName (final List<Property> packets) {
-		return SaveModel.of(packets).player()
-			.flatMap(player -> player.component("CharacterStats"))
-			.flatMap(stats -> stats.get("OverrideName"))
-			.filter(value -> value instanceof String && !((String) value).trim().isEmpty())
-			.map(String.class::cast);
-	}
 
 	// The handful of settings saveinfo.xml keeps its own copy of, so the load
 	// screen agrees with what the save actually contains. GameState is the
@@ -80,23 +49,11 @@ public class ChangesSaver {
 		"Difficulty", "TrialOfIron", "TacticalMode"
 	};
 
-	private static Map<String, String> summaryFields (final SaveWriteCommand command) {
-		final Map<String, String> fields = new LinkedHashMap<>();
-		for (final Map<String, Map<String, String>> components : command.getGlobals().values()) {
-			final Map<String, String> gameState = components.get("GameState");
-			if (gameState == null) {
-				continue;
-			}
+	private final SaveWriteCommand command;
 
-			for (final String field : SUMMARY_FIELDS) {
-				final String written = gameState.get(field);
-				if (written != null && !written.isEmpty()) {
-					fields.put(field, written);
-				}
-			}
-		}
-
-		return fields;
+	/** Creates a writer from an already validated typed command. */
+	public ChangesSaver (final SaveWriteCommand command) {
+		this.command = Objects.requireNonNull(command, "command");
 	}
 
 	/**
@@ -122,7 +79,6 @@ public class ChangesSaver {
 			logger.error(
 				"Client claimed we had already saved but "
 					+ "server had no record having saved previously.%n");
-
 			savedYet = false;
 		}
 
@@ -130,18 +86,19 @@ public class ChangesSaver {
 		// which is not necessarily the directory the list opened.
 		final boolean cloned = !savedYet;
 		if (cloned) {
-			saveDirectory = cloneExtractedSave(
-				working.forReading(new File(command.getAbsolutePath()), false).getAbsolutePath());
+			final File source = working.forReading(new File(command.getAbsolutePath()), false);
+			saveDirectory = SaveArchiveService.cloneExtractedSave(
+				source, environment.directory().working(), configuredSavesDirectory());
 		}
 
 		try {
-			final List<Property> written = updateMobileObjects(saveDirectory, command);
+			final List<Property> written = SaveScalarWriter.write(saveDirectory, command);
 
 			// The load list files a save under its main character's name, read
 			// from the summary: after an import of another playthrough's Watcher,
 			// or a rename, the summary still had the old one.
 			final Map<String, String> summary = summaryFields(command);
-			mainCharacterName(written).ifPresent(name -> summary.put("PlayerName", name));
+			SaveScalarWriter.mainCharacterName(written).ifPresent(name -> summary.put("PlayerName", name));
 			SaveGameInfo.updateSaveInfo(saveDirectory, command.getSaveName(), summary);
 			redrawPartyThumbnails(saveDirectory, written);
 			packageSaveGame(saveDirectory);
@@ -164,63 +121,47 @@ public class ChangesSaver {
 			new File(new File(savesLocation), saveDirectory.getName()));
 	}
 
-	static void packageSaveGame (final File saveDirectory) throws ZipException, IOException {
+	/** The file name a save is about to be written under, without creating anything. */
+	public static String previewSaveFileName (final String oldSaveAbsolutePath) {
+		return SaveArchiveService.previewSaveFileName(
+			oldSaveAbsolutePath
+			, Environment.getInstance().directory().working()
+			, configuredSavesDirectory());
+	}
+
+	static void packageSaveGame (final File saveDirectory) throws IOException {
+		SaveArchiveService.packageSaveGame(saveDirectory, configuredSavesDirectory());
+	}
+
+	static File createNewSaveDirectory (final String oldSaveAbsolutePath) throws IOException {
+		return SaveArchiveService.createNewSaveDirectory(
+			Environment.getInstance().directory().working()
+			, configuredSavesDirectory()
+			, oldSaveAbsolutePath);
+	}
+
+	private static File configuredSavesDirectory () {
 		final String savesLocation = Settings.getInstance().json.optString("savesLocation", "");
-		if (savesLocation.isEmpty()) {
-			logger.error("Saves location is not set in settings!%n");
-			throw new IOException("Pillars of Eternity saves location is not set in settings.");
-		}
+		return savesLocation.isEmpty() ? null : new File(savesLocation);
+	}
 
-		final File pillarsSavesDirectory = new File(savesLocation);
-		logger.info("Target saves directory: %s (exists: %b, dir: %b)%n",
-			pillarsSavesDirectory.getAbsolutePath(), pillarsSavesDirectory.exists(),
-			pillarsSavesDirectory.isDirectory());
-
-		if (!pillarsSavesDirectory.exists()) {
-			throw new IOException(
-				"Pillars of Eternity saves directory does not exist: "
-					+ pillarsSavesDirectory.getAbsolutePath());
-		}
-
-		final File saveFile = new File(pillarsSavesDirectory, saveDirectory.getName());
-		final File[] saveContents = saveDirectory.listFiles();
-		if (saveContents == null || saveContents.length == 0) {
-			logger.error("Save directory is empty or inaccessible: %s%n", saveDirectory.getAbsolutePath());
-			throw new IOException("No files found to package in " + saveDirectory.getAbsolutePath());
-		}
-
-		// Build the archive at a non-existent sibling path (.saving) first so an
-		// existing save is never deleted or modified before the new archive is
-		// complete and backed up.
-		final File saving = new File(pillarsSavesDirectory,
-			saveFile.getName() + "." + UUID.randomUUID().toString().replace("-", "").substring(0, 8) + ".saving");
-		logger.info("Zipping %d files into %s%n", saveContents.length, saving.getAbsolutePath());
-
-		try {
-			try (final ZipFile saveArchive = new ZipFile(saving)) {
-				saveArchive.addFiles(
-					new ArrayList<>(Arrays.asList(saveContents)), new ZipParameters());
+	private static Map<String, String> summaryFields (final SaveWriteCommand command) {
+		final Map<String, String> fields = new LinkedHashMap<>();
+		for (final Map<String, Map<String, String>> components : command.getGlobals().values()) {
+			final Map<String, String> gameState = components.get("GameState");
+			if (gameState == null) {
+				continue;
 			}
 
-			if (!saving.isFile() || saving.length() < 1) {
-				throw new IOException("Nothing was written for " + saveFile.getName());
-			}
-
-			if (saveFile.exists()) {
-				// It is the player's file -- an earlier edit, or a save that shares
-				// the name -- so it is copied into the backups before it goes. One
-				// that cannot be copied stops the Save rather than being lost.
-				SaveBackups.forThisProcess().backup(saveFile, SaveBackups.Reason.OVERWRITE);
-			}
-
-			AtomicFiles.moveReplace(saving, saveFile);
-
-			logger.info("Successfully packaged save game: %s%n", saveFile.getAbsolutePath());
-		} finally {
-			if (saving.exists() && !saving.delete()) {
-				saving.deleteOnExit();
+			for (final String field : SUMMARY_FIELDS) {
+				final String written = gameState.get(field);
+				if (written != null && !written.isEmpty()) {
+					fields.put(field, written);
+				}
 			}
 		}
+
+		return fields;
 	}
 
 	// The game's load list draws a save's party from 0.png, 1.png… inside it:
@@ -240,375 +181,6 @@ public class ChangesSaver {
 		} catch (final IOException | RuntimeException e) {
 			logger.error(e, "Could not redraw the party thumbnails: %s%n", e.getMessage());
 		}
-	}
-
-	/** @return the packets as written, for anything else Save derives from them */
-	private static List<Property> updateMobileObjects (
-		final File saveDirectory
-		, final SaveWriteCommand command)
-		throws IOException, DeserializationException {
-
-		final File mobileObjectsFile = new File(saveDirectory, "MobileObjects.save");
-		if (!mobileObjectsFile.exists()) {
-			logger.error("MobileObjects.save not found in %s.%n", saveDirectory.getAbsolutePath());
-			throw new java.io.FileNotFoundException(
-				"MobileObjects.save not found in " + saveDirectory.getAbsolutePath());
-		}
-
-		logger.info("Updating mobile objects in: %s%n", mobileObjectsFile.getAbsolutePath());
-		final PacketDeserializer deserializer = new PacketDeserializer(mobileObjectsFile);
-		final Optional<DeserializedPackets> deserialized = deserializer.deserialize();
-
-		if (!deserialized.isPresent()) {
-			throw new DeserializationException();
-		}
-
-		// Keyed by GUID, so each of the thousands of packets in the world state
-		// finds its character's edits at once rather than by a search.
-		final Map<String, SaveWriteCommand.CharacterUpdate> charactersByGuid = command.getCharacters();
-
-		final List<Property> packets = deserialized.get().getPackets();
-		final SaveModel save = SaveModel.of(packets);
-
-		final Optional<SaveObject> player = save.player();
-		if (player.isPresent()) {
-			updateCurrency(player.get(), (float) command.getCurrency());
-
-			// Absent when the save records none, and from any request made
-			// before the party dialog could change it.
-			if (command.getCampingSupplies() != null) {
-				updateCampingSupplies(player.get(), command.getCampingSupplies());
-			}
-		}
-
-		final Optional<SaveObject> worldGlobal = save.worldGlobal();
-		if (worldGlobal.isPresent()) {
-			updateGlobal(worldGlobal.get(), command.getGlobals().get("Global"));
-		}
-
-		final Optional<SaveObject> inGameGlobal = save.inGameGlobal();
-		if (inGameGlobal.isPresent()) {
-			updateGlobal(inGameGlobal.get(), command.getGlobals().get("InGameGlobal"));
-		}
-
-		for (final SaveObject object : save.objects()) {
-			final SaveWriteCommand.CharacterUpdate character =
-				object.id() != null ? charactersByGuid.get(object.id()) : null;
-
-			if (character != null) {
-				updateComponent(object, "CharacterStats", character.getStats());
-
-				// A portrait is two plain strings on a different component, so
-				// it rides the same scalar path rather than needing its own
-				// write tier. Absent when the character has no Portrait at all.
-				final Map<String, String> portraitPaths = character.getPortraitPaths();
-				if (!portraitPaths.isEmpty()) {
-					updateComponent(object, "Portrait", portraitPaths);
-				}
-
-				// A heal is the game's own flag for a full refill on the first
-				// frame after the load, on the Health component.
-				final Map<String, String> health = character.getHealth();
-				if (!health.isEmpty()) {
-					updateComponent(object, "Health", health);
-				}
-			}
-		}
-
-		deserialized.get().replace(mobileObjectsFile);
-		return packets;
-	}
-
-	private static void updateCurrency (final SaveObject player, final float currency) {
-		final Optional<Property> currencyValue = player.component("PlayerInventory")
-			.flatMap(inventory -> inventory.variable("currencyTotalValue"));
-
-		if (!currencyValue.isPresent()) {
-			logger.error("Unable to navigate property structure when updating currency!%n");
-			return;
-		}
-
-		Property.update(currencyValue.get(), "v", currency);
-	}
-
-	private static void updateCampingSupplies (final SaveObject player, final int count) {
-		final Optional<Property> supplies = player.component("PlayerInventory")
-			.flatMap(inventory -> inventory.variable("campingSupplies"));
-
-		if (!supplies.isPresent()) {
-			logger.error("Unable to find campingSupplies when updating the player's inventory!%n");
-			return;
-		}
-
-		// An int in the save: anything else would be written as the wrong type.
-		Property.update(supplies.get(), Integer.valueOf(Math.max(0, count)));
-	}
-
-	private static void updateGlobal (
-		final SaveObject global,
-		final Map<String, Map<String, String>> updates) throws WriteRefusedException {
-		if (updates == null) {
-			return;
-		}
-
-		for (final Map.Entry<String, Map<String, String>> entry : updates.entrySet()) {
-			final String updateKey = entry.getKey();
-			final Optional<Component> component = global.component(updateKey);
-
-			if (!component.isPresent()) {
-				logger.error(
-					"Client tried to update global ComponentPacket '%s' "
-						+ "which did not exist in the saved data.%n",
-					updateKey);
-				continue;
-			}
-
-			final Optional<DictionaryProperty> variables =
-				component.get().property().findProperty("Variables");
-
-			if (!variables.isPresent()) {
-				logger.error(
-					"Invalid ComponentPersistencePacket detected in ComponentPackets "
-						+ "list when navigating globals.%n");
-				continue;
-			}
-
-			if ("GlobalVariables".equals(component.get().type())) {
-				updateHashtable(variables.get(), entry.getValue());
-			} else {
-				updateVariables(variables.get(), entry.getValue());
-			}
-		}
-	}
-
-	/** Writes a set of scalars onto one named component of a game object. */
-	private static void updateComponent (
-		final SaveObject object
-		, final String component
-		, final Map<String, String> updates) throws WriteRefusedException {
-
-		final Optional<DictionaryProperty> variables = object.component(component)
-			.flatMap(found -> found.property().findProperty("Variables"));
-
-		if (!variables.isPresent()) {
-			logger.error(
-				"Unable to navigate property structure when updating %s!%n", component);
-
-			return;
-		}
-
-		updateVariables(variables.get(), updates);
-	}
-
-	private static void updateVariables (
-		final DictionaryProperty variables
-		, final Map<String, String> updates) throws WriteRefusedException {
-
-		for (final Map.Entry<String, String> update : updates.entrySet()) {
-			final String updateKey = update.getKey();
-			final String newValue = update.getValue();
-			final Optional<Property> savedValue = variables.findEntry(updateKey);
-
-			if (!savedValue.isPresent()) {
-				logger.error(
-					"Wanted to update ComponentPacket variable %s but "
-						+ "could not find it in saved data.%n",
-					updateKey);
-
-				continue;
-			}
-
-			// A value that is not the type the save holds stops the Save: it
-			// used to be skipped, or for an enum replaced by the first one.
-			try {
-				updateValue(savedValue.get(), newValue);
-			} catch (final WriteRefusedException refused) {
-				throw new WriteRefusedException(
-					updateKey + ": " + refused.getMessage() + " Nothing was saved.");
-			}
-		}
-	}
-
-	private static void updateHashtable (
-		final DictionaryProperty variables
-		, final Map<String, String> updates) throws WriteRefusedException {
-
-		final Optional<DictionaryProperty> data = variables.findEntry("m_data");
-		if (!data.isPresent()) {
-			logger.error(
-				"Tried to update a Hashtable property that "
-					+ "did not contain an 'm_data' Hashtable.%n");
-			return;
-		}
-
-		updateVariables(data.get(), updates);
-	}
-
-	private static void updateValue (final Property property, final String val)
-		throws WriteRefusedException {
-
-		final Property resolved = Property.resolve(property);
-		if (resolved instanceof SimpleProperty) {
-			final SimpleProperty simple = (SimpleProperty) resolved;
-			final Object current = simple.value != null ? simple.value : simple.obj;
-			final Object typedValue = TypedValue.from(current, val);
-			Property.update(simple, typedValue);
-		} else if (resolved instanceof ComplexProperty) {
-			final ComplexProperty complex = (ComplexProperty) resolved;
-			if (complex.reference != null && !complex.reference.isProcessed && complex.reference.target == null) {
-				logger.error("ComplexProperty was a reference that could not be followed.%n");
-				return;
-			}
-			final Object typedValue = TypedValue.fromComplex(complex, val);
-			updateComplexProperty(complex, typedValue);
-		} else {
-			logger.error(
-				"Unable to update a property that is not SimpleProperty or ComplexProperty.%n");
-		}
-	}
-
-	private static void updateComplexProperty (final ComplexProperty property, final Object field) {
-		final Class<?> type = property.type != null ? property.type.type : null;
-		if (type == EternityDateTime.class) {
-			Property.update(property, "TotalSeconds", field);
-		} else if (type == EternityTimeInterval.class) {
-			Property.update(property, "SerializedSeconds", field);
-		} else {
-			logger.error(
-				"Tried to update unsupported object of type '%s'.",
-				type != null ? type.getSimpleName() : "unknown");
-		}
-	}
-
-	private static File cloneExtractedSave (final String oldSaveAbsolutePath) throws IOException {
-		final File oldSave = new File(oldSaveAbsolutePath);
-		if (!oldSave.exists() || !oldSave.isDirectory()) {
-			logger.error("Source save directory not found or invalid: %s%n", oldSaveAbsolutePath);
-			throw new IOException("Source save directory not found: " + oldSaveAbsolutePath);
-		}
-
-		final File newDirectory = createNewSaveDirectory(oldSaveAbsolutePath);
-
-		logger.info("Cloning save from '%s' to '%s'%n",
-			oldSave.getAbsolutePath(), newDirectory.getAbsolutePath());
-
-		final File[] sourceFiles = oldSave.listFiles();
-		if (sourceFiles != null) {
-			logger.info("Source directory contains %d files.%n", sourceFiles.length);
-		} else {
-			logger.warn("Source directory listFiles() returned null!%n");
-		}
-
-		try {
-			FileUtils.copyDirectory(oldSave, newDirectory);
-		} catch (final IOException e) {
-			// Don't leave a partial clone behind; it would occupy a sequence
-			// number in the working directory and confuse the next attempt.
-			FileUtils.deleteQuietly(newDirectory);
-			throw e;
-		}
-
-		final File[] targetFiles = newDirectory.listFiles();
-		if (targetFiles != null) {
-			logger.info("Cloning complete. Target directory contains %d files.%n", targetFiles.length);
-		} else {
-			logger.error("Target directory is empty after copy!%n");
-		}
-
-		return newDirectory;
-	}
-
-	/**
-	 * The file name a save is about to be written under, worked out the same
-	 * way {@link #createNewSaveDirectory} does but without creating anything.
-	 * The name typed into the save dialog isn't part of it — that only becomes
-	 * the display name inside saveinfo.xml — so this is the only way the UI can
-	 * tell someone which file to go looking for.
-	 */
-	public static String previewSaveFileName (final String oldSaveAbsolutePath) {
-		if (oldSaveAbsolutePath == null || oldSaveAbsolutePath.isEmpty()) {
-			return "";
-		}
-
-		final File oldSave = new File(oldSaveAbsolutePath);
-		final String oldSaveName = oldSave.getName();
-		if (!oldSaveName.contains(" ")) {
-			return oldSaveName;
-		}
-
-		final String sessionID = oldSaveName.split(" ")[0].replace("-", "");
-		final String sceneTitle = sceneTitleOf(oldSaveName);
-		final int gameID = getAvailableGameID(
-			Environment.getInstance().directory().working(), sessionID);
-
-		return String.format("%s %d %s", sessionID, gameID, sceneTitle);
-	}
-
-	private static String sceneTitleOf (final String saveName) {
-		final String[] parts = saveName.split(" ", 3);
-		return parts.length >= 3 ? parts[2] : saveName.substring(saveName.lastIndexOf(" ") + 1);
-	}
-
-	static File createNewSaveDirectory (final String oldSaveAbsolutePath) throws IOException {
-		final Environment environment = Environment.getInstance();
-		final File workingDirectory = environment.directory().working();
-		final File oldSave = new File(oldSaveAbsolutePath);
-		final String sessionID = oldSave.getName().split(" ")[0].replace("-", "");
-
-		final int gameID = getAvailableGameID(workingDirectory, sessionID);
-		return createNewSaveDirectory(
-			workingDirectory, oldSave.getName(), sessionID, gameID);
-	}
-
-	private static File createNewSaveDirectory (
-		final File workingDirectory
-		, final String oldSaveName
-		, final String sessionID
-		, final int gameID) throws IOException {
-
-		final String sceneTitle = sceneTitleOf(oldSaveName);
-		final File newSaveDirectory = new File(
-			workingDirectory, String.format("%s %d %s", sessionID, gameID, sceneTitle));
-
-		if (!newSaveDirectory.exists() && !newSaveDirectory.mkdirs()) {
-			throw new IOException("Unable to create directory: " + newSaveDirectory.getAbsolutePath());
-		}
-
-		return newSaveDirectory;
-	}
-
-	private static int getAvailableGameID (final File workingDirectory, final String sessionID) {
-		// Unique among the saves the list unpacked, and in the saves folder
-		// itself. The list is as old as the last search and leaves out what it
-		// could not read, so a number can look free while a file is sitting
-		// under it -- a backup put back since, a save cut short -- and the
-		// first Save of an edit used to replace that file.
-		final Set<String> existingIDs = new HashSet<>(gameIDs(workingDirectory.listFiles(), sessionID));
-		final String savesLocation = Settings.getInstance().json.optString("savesLocation", "");
-		if (!savesLocation.isEmpty()) {
-			existingIDs.addAll(gameIDs(new File(savesLocation).listFiles(file ->
-				file.isFile() && file.getName().toLowerCase().endsWith(".savegame")), sessionID));
-		}
-
-		int candidateID = 0;
-		while (existingIDs.contains(String.format("%d", candidateID))) {
-			candidateID++;
-		}
-
-		return candidateID;
-	}
-
-	// The second word of every name whose first is the session's.
-	private static Set<String> gameIDs (final File[] saves, final String sessionID) {
-		if (saves == null) {
-			return Collections.emptySet();
-		}
-
-		return Arrays.stream(saves)
-			.map(save -> save.getName().split(" "))
-			.filter(words -> words.length > 1 && words[0].replace("-", "").equals(sessionID))
-			.map(words -> words[1])
-			.collect(Collectors.toSet());
 	}
 
 	public static class DeserializationException extends Exception {

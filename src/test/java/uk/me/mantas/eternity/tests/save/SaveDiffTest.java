@@ -278,4 +278,27 @@ public class SaveDiffTest extends TestHarness {
 		set(might, (Integer) might.obj + 1);
 		assertFalse(SaveDiff.same(left.get(0), right.get(0)));
 	}
+
+	@Test
+	public void singlePassLeavesFindsDeepDifferencesAndSkipsEqualSubtrees () throws Exception {
+		final List<Property> before = read();
+		final List<Property> after = read();
+
+		// Identical whole character trees emit zero leaves.
+		assertEquals(Collections.emptyList(), SaveDiff.leaves(packet(before, ELWYN), packet(after, ELWYN)));
+
+		// A single deep leaf change inside a nested component emits only that leaf.
+		final CollectionProperty items = (CollectionProperty)
+			variable(packet(after, ELWYN), "PlayerInventory", "ItemList");
+		final ComplexProperty first = (ComplexProperty) items.items.get(0);
+		final Property uiSlot = first.findProperty("uiSlot").get();
+		final int originalSlot = (Integer) uiSlot.obj;
+		set(uiSlot, originalSlot + 3);
+
+		final List<Leaf> leaves = SaveDiff.leaves(packet(before, ELWYN), packet(after, ELWYN));
+		assertEquals(1, leaves.size());
+		assertTrue(leaves.get(0).path, leaves.get(0).path.endsWith("[ItemList][0].uiSlot"));
+		assertEquals(originalSlot, leaves.get(0).before.obj);
+		assertEquals(originalSlot + 3, leaves.get(0).after.obj);
+	}
 }
