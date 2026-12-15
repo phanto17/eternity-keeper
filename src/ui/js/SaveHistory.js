@@ -34,28 +34,12 @@
 // Undoing writes the old values into the same {type, value} slots the page
 // holds (invariant 12), never new objects.
 var SaveHistory = (function () {
+	var scope = (typeof SaveScope !== 'undefined') ? SaveScope : require('./SaveScope.js');
+	var rules = (typeof GameRules !== 'undefined') ? GameRules : require('./GameRules.js');
 	var SEPARATOR = '\u0001';
 	var TOGETHER_MS = 1500;
-
-	// The raw table hands back strings for numbers it never touched.
-	var same = (a, b) => {
-		if (a === b) {
-			return true;
-		}
-
-		if (a === null || a === undefined || b === null || b === undefined) {
-			return false;
-		}
-
-		if (typeof a === 'object' || typeof b === 'object') {
-			return JSON.stringify(a) === JSON.stringify(b);
-		}
-
-		return String(a) === String(b);
-	};
-
-	var copy = value => value !== null && typeof value === 'object'
-		? JSON.parse(JSON.stringify(value)) : value;
+	var same = scope.same;
+	var copy = scope.copy;
 
 	var path = parts => parts.join(SEPARATOR);
 
@@ -189,14 +173,9 @@ var SaveHistory = (function () {
 		, RemainingSkillPoints: 'unspent skill points'
 	};
 
-	// Skills are stored as points and shown as ranks: rank N costs N(N+1)/2.
-	var SKILLS = {
-		AthleticsSkill: 'Athletics', StealthSkill: 'Stealth', LoreSkill: 'Lore'
-		, MechanicsSkill: 'Mechanics', SurvivalSkill: 'Survival', CraftingSkill: 'Crafting'
-	};
-
-	var rankOf = points =>
-		Math.floor((Math.sqrt(8 * (parseInt(points, 10) || 0) + 1) - 1) / 2);
+	var SKILLS = {};
+	rules.SKILLS.forEach(s => { SKILLS[s.stat] = s.label; });
+	var rankOf = rules.rankForPoints;
 
 	var describeOne = (save, change) => {
 		var parts = change.path.split(SEPARATOR);

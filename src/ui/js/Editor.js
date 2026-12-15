@@ -67,7 +67,6 @@ var Editor = function () {
 		var updateDirectoryPaths = response => {
 			var searchPath = '';
 			var gameLocation = '';
-			response = JSON.parse(response);
 
 			if (response.savesLocation && response.savesLocation.length > 0) {
 				searchPath = response.savesLocation;
@@ -84,21 +83,15 @@ var Editor = function () {
 			self.SaveSearch.search();
 		};
 
-		window.getDefaultSaveLocation({
-			request: 'default'
-			, onSuccess: updateDirectoryPaths
+		Rpc.call('getDefaultSaveLocation', 'default', {
+			onSuccess: updateDirectoryPaths
 			, onFailure: console.error.bind(console, 'Error detecting directory paths.')
 		});
 	};
 
 	var getStructures = () => {
-		var storeStructures = response => {
-			self.structures = JSON.parse(response);
-		};
-
-		window.getGameStructures({
-			request: 'true'
-			, onSuccess: storeStructures
+		Rpc.call('getGameStructures', 'true', {
+			onSuccess: structures => { self.structures = structures; }
 			, onFailure: console.error.bind(console, 'Error getting game structures.')
 		});
 	};

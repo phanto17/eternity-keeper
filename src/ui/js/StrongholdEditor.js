@@ -63,9 +63,6 @@ var StrongholdEditor = function () {
 	var hirelings = () => stronghold().hirelings || [];
 	var prisoners = () => stronghold().prisoners || [];
 
-	var markDirty = () =>
-		Eternity.Modifications.transition({modifications: true});
-
 	// ---- reading the current state -----------------------------------------
 
 	var builtNow = () => {
@@ -670,32 +667,26 @@ var StrongholdEditor = function () {
 			return;
 		}
 
-		self.state.working = true;
-		redraw('Applying…');
-
-		window.updateStronghold({
-			request: JSON.stringify({
-				oldSave: Eternity.SavedGame.state.info.absolutePath
-				, savedYet: Eternity.Modifications.state.savedYet
-				, changes: changes
-			})
-			, onSuccess: response => {
+		SaveMutation.apply({
+			handler: 'updateStronghold'
+			, payload: {changes: changes}
+			, label: appliedLabel('Stronghold', changes.length)
+			, fallbackError: 'The stronghold could not be updated.'
+			, onStart: () => {
+				self.state.working = true;
+				redraw('Applying…');
+			}
+			, onReset: () => {
 				self.state.working = false;
 				pending = {};
 				numbers = {};
 				dismissed = {};
 				released = {};
-
-				// The new Prestige and Security arrive; unsaved edits made
-				// elsewhere in the editor are kept.
-				Eternity.SavedGame.transition({saveData: Eternity.SavedGame.adopt(JSON.parse(response)
-					, appliedLabel('Stronghold', changes.length))});
-				markDirty();
-				redraw('Stronghold updated. Save to write it to a file.');
 			}
+			, onApplied: () => redraw('Stronghold updated. Save to write it to a file.')
 			, onFailure: (code, message) => {
 				self.state.working = false;
-				redraw(message || 'The stronghold could not be updated.');
+				redraw(message);
 			}
 		});
 	};
@@ -730,6 +721,10 @@ var StrongholdEditor = function () {
 
 		if (!self.state.enabled) {
 			self.reset();
+			return;
+		}
+
+		if (!self.html.strongholdView.is(':visible')) {
 			return;
 		}
 

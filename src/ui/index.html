@@ -26,8 +26,11 @@
 
 	<link href="bootstrap/css/bootstrap.min.css" rel="stylesheet">
 	<link href="font-awesome/css/font-awesome.min.css" rel="stylesheet">
-	<link href="css/ui.css" rel="stylesheet">
-	<link href="css/modern.css" rel="stylesheet">
+	<link href="css/base.css" rel="stylesheet">
+	<link href="css/layout.css" rel="stylesheet">
+	<link href="css/modals.css" rel="stylesheet">
+	<link href="css/views.css" rel="stylesheet">
+	<link href="css/theme-light.css" rel="stylesheet">
 
 </head>
 <body>
@@ -119,6 +122,11 @@
 								<i class="fa fa-folder-open"></i>
 							</button>
 						</div>
+					</div>
+					<div class="ek-backup-badge" id="saveBackupBadge">
+						<i class="fa fa-shield"></i>
+						<span>Your original save is never overwritten. If a save of this name is already
+						there, a copy of it is kept in <em>File &rarr; Backups</em> first.</span>
 					</div>
 				</div>
 				<div class="modal-footer">
@@ -406,7 +414,7 @@
 							<i>&#10094;</i> Accept <i>&#10095;</i>
 						</button>
 						<button type="button" id="partyManagementCancel" class="pm-btn"
-						        data-bound="PartyManagement" data-dismiss="modal">
+						        data-dismiss="modal">
 							<i>&#10094;</i> Cancel <i>&#10095;</i>
 						</button>
 					</div>
@@ -458,7 +466,7 @@
 				</div>
 				<div class="modal-footer">
 					<button type="button" class="btn btn-danger btn-sm" id="importOverwriteCancel"
-					        data-bound="ImportCharacter" data-dismiss="modal">
+					        data-dismiss="modal">
 						Cancel
 					</button>
 					<button type="button" class="btn btn-success btn-sm" id="importOverwriteAgree"
@@ -751,7 +759,7 @@
 
 	<div class="container-fluid dark-theme">
 		<div class="row">
-			<div class="sidebar sidebar-width" id="sidebar" data-bound="SavedGame">
+			<div class="sidebar sidebar-width" id="sidebar">
 				<!-- Find anything (Finder.js): characters, items, abilities and
 				     globals in the open save. -->
 				<div class="finder" id="finder" data-bound="Finder">
@@ -821,7 +829,7 @@
 					     Apply is a commit point rather than a write: it makes what is on
 					     screen the baseline Revert goes back to, and Save is still what
 					     puts it on disk. -->
-					<div class="panel-bar" id="charPanelBar" data-bound="PanelChanges">
+					<div class="panel-bar" id="charPanelBar">
 						<span class="panel-bar-title" id="charPanelTitle"
 						      data-bound="PanelChanges"></span>
 						<span class="panel-bar-hint">Saved to a new file by the Save button.</span>
@@ -926,7 +934,7 @@
 					     Apply is a commit point rather than a write: it makes what is on
 					     screen the baseline Revert goes back to, and Save is still what
 					     puts it on disk. -->
-					<div class="panel-bar" id="rawPanelBar" data-bound="PanelChanges">
+					<div class="panel-bar" id="rawPanelBar">
 						<span class="panel-bar-title" id="rawPanelTitle"
 						      data-bound="PanelChanges">Raw variables</span>
 						<span class="panel-bar-hint">Every CharacterStats variable in the save, for this character.</span>
@@ -967,9 +975,8 @@
 					     Apply is a commit point rather than a write: it makes what is on
 					     screen the baseline Revert goes back to, and Save is still what
 					     puts it on disk. -->
-					<div class="panel-bar" id="globalsPanelBar" data-bound="PanelChanges">
-						<span class="panel-bar-title" id="globalsPanelTitle"
-						      data-bound="PanelChanges">Global variables</span>
+					<div class="panel-bar" id="globalsPanelBar">
+						<span class="panel-bar-title" id="globalsPanelTitle">Global variables</span>
 						<span class="panel-bar-hint">World state shared by the whole save.</span>
 						<span class="panel-bar-actions">
 							<span class="panel-bar-note" id="globalsPanelNote"
@@ -1004,7 +1011,7 @@
 					</table>
 				</div>
 				<div class="row view inventory-view" id="inventoryView" data-bound="InventoryEditor">
-					<div class="panel-bar" id="invPanelBar" data-bound="InventoryEditor">
+					<div class="panel-bar" id="invPanelBar">
 						<span class="panel-bar-title">Inventory</span>
 						<span class="panel-bar-hint">Packs, equipment and the shared stash.</span>
 						<span class="panel-bar-actions">
@@ -1063,7 +1070,7 @@
 
 					<div class="inv-pack-panel">
 						<div class="inv-panel-head">
-							<span id="invPackTitle" data-bound="InventoryEditor">Party</span>
+							<span id="invPackTitle">Party</span>
 						</div>
 						<div class="inv-packs" id="invPacks" data-bound="InventoryEditor"></div>
 					</div>
@@ -1151,7 +1158,7 @@
 					<div class="inv-status" id="invStatus" data-bound="InventoryEditor"></div>
 				</div>
 				<div class="row view abilities-view" id="abilitiesView" data-bound="AbilityEditor">
-					<div class="panel-bar" id="ablPanelBar" data-bound="AbilityEditor">
+					<div class="panel-bar" id="ablPanelBar">
 						<span class="panel-bar-title abl-character" id="ablCharacterName"
 						      data-bound="AbilityEditor"></span>
 						<span class="panel-bar-hint abl-character-meta" id="ablCharacterMeta"
@@ -1267,7 +1274,7 @@
 					</div>
 
 					<div class="sh-main" id="shMain" data-bound="StrongholdEditor">
-						<div class="panel-bar" id="shPanelBar" data-bound="StrongholdEditor">
+						<div class="panel-bar" id="shPanelBar">
 							<span class="panel-bar-title">Caed Nua</span>
 							<span class="panel-bar-hint sh-turn" id="shTurn"
 							      data-bound="StrongholdEditor"></span>
@@ -1359,7 +1366,7 @@
 					</div>
 
 					<div class="grm-main" id="grmMain" data-bound="GrimoireEditor">
-						<div class="panel-bar" id="grmPanelBar" data-bound="GrimoireEditor">
+						<div class="panel-bar" id="grmPanelBar">
 							<span class="panel-bar-title">Grimoires</span>
 							<span class="panel-bar-hint">Spells belong to the book, not to whoever carries it.</span>
 							<span class="panel-bar-actions">
@@ -1433,7 +1440,7 @@
 				     those files on demand. Nothing is picked until the user picks it:
 				     original stock includes uniques nobody has bought yet. -->
 				<div class="row view vendors-view" id="vendorsView" data-bound="VendorEditor">
-					<div class="panel-bar" id="vndPanelBar" data-bound="VendorEditor">
+					<div class="panel-bar" id="vndPanelBar">
 						<span class="panel-bar-title">Vendors</span>
 						<span class="panel-bar-hint">Pick what to take out of a vendor&rsquo;s stock; nothing goes until you apply.</span>
 						<span class="panel-bar-actions">
@@ -1511,9 +1518,8 @@
 					     Apply is a commit point rather than a write: it makes what is on
 					     screen the baseline Revert goes back to, and Save is still what
 					     puts it on disk. -->
-					<div class="panel-bar" id="consolePanelBar" data-bound="PanelChanges">
-						<span class="panel-bar-title" id="consolePanelTitle"
-						      data-bound="PanelChanges">Console</span>
+					<div class="panel-bar" id="consolePanelBar">
+						<span class="panel-bar-title" id="consolePanelTitle">Console</span>
 						<span class="panel-bar-hint">Commands apply as you run them; this reverts every one of them.</span>
 						<span class="panel-bar-actions">
 							<span class="panel-bar-note" id="consolePanelNote"
@@ -1658,6 +1664,10 @@
 
 	<script src="js/jquery-2.1.4.min.js"></script>
 	<script src="bootstrap/js/bootstrap.min.js"></script>
+	<script src="js/GameRules.js"></script>
+	<script src="js/SaveScope.js"></script>
+	<script src="js/Rpc.js"></script>
+	<script src="js/UiWidgets.js"></script>
 	<script src="js/utils.js"></script>
 
 	<script src="js/Renderer.js"></script>
@@ -1667,6 +1677,14 @@
 	<script src="js/SaveFind.js"></script>
 	<script src="js/SaveCompare.js"></script>
 	<script src="js/SaveListModel.js"></script>
+	<script src="js/SaveMutation.js"></script>
+
+	<script src="js/ValidationStrip.js"></script>
+	<script src="js/VariableTable.js"></script>
+	<script src="js/IdentityPanel.js"></script>
+	<script src="js/CharacterSheet.js"></script>
+	<script src="js/InventoryModel.js"></script>
+	<script src="js/LoadoutDialog.js"></script>
 
 	<script src="js/GenericError.js"></script>
 	<script src="js/Progress.js"></script>

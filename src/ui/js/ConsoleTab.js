@@ -123,11 +123,8 @@ var ConsoleTab = function () {
 
 	var attributeNames =
 		['Might', 'Constitution', 'Dexterity', 'Perception', 'Intellect', 'Resolve'];
-	var skillNames = ['Stealth', 'Athletics', 'Lore', 'Mechanics', 'Survival', 'Crafting'];
-
-	// CharacterStats.GetPointsForSkillLevel caps a skill at rank 20, and
-	// rank N costs N(N+1)/2 points -- which is what the save stores.
-	var MAX_SKILL_RANK = 20;
+	var skillNames = GameRules.SKILLS.map(s => s.label);
+	var MAX_SKILL_RANK = GameRules.MAX_SKILL_RANK;
 
 	var intArg = token => {
 		var n = parseInt(token, 10);
@@ -248,7 +245,7 @@ var ConsoleTab = function () {
 						+ '0-' + MAX_SKILL_RANK + '>', 'error');
 				}
 
-				var points = rank * (rank + 1) / 2;
+				var points = GameRules.pointsForRank(rank);
 				if (!setNumericStat(target, skill + 'Skill', points)) {
 					return print(target.name + ' has no ' + skill + ' skill.'
 						, 'error');
@@ -649,53 +646,21 @@ var ConsoleTab = function () {
 
 ConsoleTab.prototype.toggleAchievements = function () {
 	var self = this;
-	var refused = Eternity.EditHistory && Eternity.EditHistory.refused();
-	if (refused) {
-		Eternity.GenericError.render({msg: refused});
-		return;
-	}
-
 	var enable = !!(Eternity.SavedGame.state.saveData
 		&& Eternity.SavedGame.state.saveData.achievementsDisabled);
-	self.transition({working: true});
 
-	var finish = () => self.transition({working: false});
-
-	var success = response => {
-		response = JSON.parse(response);
-
-		if (response.error) {
-			finish();
-			Eternity.GenericError.render({msg: response.error});
-			return;
+	SaveMutation.apply({
+		handler: 'enableAchievements'
+		, requireNoDrafts: true
+		, rejectErrorField: true
+		, payload: {enable: enable}
+		, label: enable ? 'Turn achievements back on' : 'Turn achievements off'
+		, onStart: () => self.transition({working: true})
+		, onReset: () => self.transition({working: false})
+		, onFailure: (errno, message) => {
+			self.transition({working: false});
+			Eternity.GenericError.render({msg: message});
 		}
-
-		// Through adopt like every other Apply: the three-way merge keeps
-		// unsaved edits made elsewhere, the flag and its marker in the globals
-		// arrive from the reply, and Undo can put them back. (This used to
-		// copy the two values in place, which left the merge's idea of what
-		// the file held behind, so an undo would have kept the new flag as if
-		// the user had typed it.)
-		Eternity.SavedGame.transition({saveData: Eternity.SavedGame.adopt(response
-			, enable ? 'Turn achievements back on' : 'Turn achievements off')});
-
-		finish();
-		Eternity.Modifications.transition({modifications: true});
-	};
-
-	var failure = (errno, response) => {
-		finish();
-		Eternity.GenericError.render({msg: response});
-	};
-
-	window.enableAchievements({
-		request: JSON.stringify({
-			oldSave: Eternity.SavedGame.state.info.absolutePath
-			, savedYet: Eternity.Modifications.state.savedYet
-			, enable: enable
-		})
-		, onSuccess: success
-		, onFailure: failure
 	});
 };
 

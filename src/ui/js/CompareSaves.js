@@ -110,16 +110,16 @@ CompareSaves.prototype.compare = function (before, after) {
 	}
 
 	self.transition({before: before, after: after, loading: true, comparison: null, error: null});
-	window.compareSaves({
-		request: JSON.stringify({before: saves[before].absolutePath, after: saves[after].absolutePath})
-		, onSuccess: response => {
+	Rpc.call('compareSaves', {before: saves[before].absolutePath, after: saves[after].absolutePath}, {
+		fallbackError: 'The two saves could not be compared.'
+		, onSuccess: comparison => {
 			if (ticket === self.asked) {
-				self.transition({loading: false, comparison: JSON.parse(response)});
+				self.transition({loading: false, comparison: comparison});
 			}
 		}
 		, onFailure: (code, message) => {
 			if (ticket === self.asked) {
-				self.transition({loading: false, error: message || 'The two saves could not be compared.'});
+				self.transition({loading: false, error: message});
 			}
 		}
 	});

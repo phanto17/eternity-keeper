@@ -77,14 +77,14 @@ var ExportCharacter = function () {
 		self.state.exporting = true;
 		spinner.show();
 
-		window.exportCharacter({
-			request: JSON.stringify({
-				GUID: guid
-				, absolutePath: Eternity.SavedGame.state.info.absolutePath
-				// An Apply or a Save moves the character's current state out
-				// of the directory the list opened.
-				, savedYet: Eternity.Modifications.state.savedYet
-			})
+		Rpc.call('exportCharacter', {
+			GUID: guid
+			, absolutePath: Eternity.SavedGame.state.info.absolutePath
+			// An Apply or a Save moves the character's current state out
+			// of the directory the list opened.
+			, savedYet: Eternity.Modifications.state.savedYet
+		}, {
+			parseJson: false
 			, onSuccess: success
 			, onFailure: failure
 		});

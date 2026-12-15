@@ -78,10 +78,8 @@ var GameData = function () {
 GameData.prototype.ask = function (action) {
 	var self = this;
 
-	window.gameData({
-		request: JSON.stringify({action: action})
-		, onSuccess: response => {
-			var status = JSON.parse(response);
+	Rpc.call('gameData', {action: action}, {
+		onSuccess: status => {
 			self.transition($.extend({}, status, {
 				loaded: true
 				, error: status.error || null

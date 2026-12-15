@@ -20,6 +20,7 @@
 // save to offer beside the one picked, and how each value the server sends is
 // written. Kept apart from the page so node can test it.
 var SaveCompare = (function () {
+	var Rules = typeof GameRules !== 'undefined' ? GameRules : require('./GameRules.js');
 	var MINUS = '−';
 
 	// How the save list names a save.
@@ -97,12 +98,7 @@ var SaveCompare = (function () {
 
 	// The save keeps a skill's points; rank n costs n(n+1)/2 of them.
 	function rank (points) {
-		var n = 0;
-		while ((n + 1) * (n + 2) / 2 <= points) {
-			n++;
-		}
-
-		return n;
+		return Rules.rankForPoints(points);
 	}
 
 	var plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);

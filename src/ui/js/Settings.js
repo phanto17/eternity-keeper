@@ -148,8 +148,8 @@ Settings.prototype.save = function () {
 	}
 
 	self.transition({gameLocation: data.gameLocation, saving: true});
-	window.saveSettings({
-		request: JSON.stringify(data)
+	Rpc.call('saveSettings', data, {
+		parseJson: false
 		, onSuccess: success
 		, onFailure: failure
 	});
@@ -164,9 +164,8 @@ Settings.prototype.askLanguages = function () {
 		return;
 	}
 
-	window.getLanguages({
-		request: 'true'
-		, onSuccess: reply => self.transition({languages: JSON.parse(reply), language: null})
+	Rpc.call('getLanguages', 'true', {
+		onSuccess: reply => self.transition({languages: reply, language: null})
 		, onFailure: () => self.transition({languages: null, language: null})
 	});
 };

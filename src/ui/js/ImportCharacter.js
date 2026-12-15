@@ -41,7 +41,6 @@ var ImportCharacter = function () {
 
 	var success = response => {
 		setBusy(false);
-		response = JSON.parse(response);
 
 		if (response.error) {
 			var msg;
@@ -124,9 +123,8 @@ var ImportCharacter = function () {
 		setBusy(true);
 		Eternity.GenericError.render({});
 
-		window.importCharacter({
-			request: JSON.stringify(baseRequest())
-			, onSuccess: success
+		Rpc.call('importCharacter', baseRequest(), {
+			onSuccess: success
 			, onFailure: failure
 		});
 	};
@@ -144,9 +142,8 @@ var ImportCharacter = function () {
 		request.overwrite = true;
 
 		setBusy(true);
-		window.importCharacter({
-			request: JSON.stringify(request)
-			, onSuccess: success
+		Rpc.call('importCharacter', request, {
+			onSuccess: success
 			, onFailure: failure
 		});
 	};

@@ -129,12 +129,10 @@ var PartyManagement = function () {
 	var setBusy = busy => {
 		self.state.saving = busy;
 		var dialog = self.html.partyManagementDialog;
+		UiWidgets.setModalBusy(dialog, dialog.find('#partyManagementAccept'), busy
+			, '<i class="fa fa-spinner fa-pulse"></i> Working&hellip;'
+			, '<i>&#10094;</i> Accept <i>&#10095;</i>');
 		dialog.find('#partyManagementCancel, .pm-close').prop('disabled', busy);
-		dialog.find('#partyManagementAccept')
-			.prop('disabled', busy)
-			.html(busy
-				? '<i class="fa fa-spinner fa-pulse"></i> Working&hellip;'
-				: '<i>&#10094;</i> Accept <i>&#10095;</i>');
 		Eternity.Modifications.transition({saving: busy});
 	};
 
@@ -192,43 +190,26 @@ var PartyManagement = function () {
 			return;
 		}
 
-		var success = response => {
-			setBusy(false);
-			self.html.partyManagementDialog.modal('hide');
-			response = JSON.parse(response);
+		// "Party: Edér in, Aloth out", for Undo (captured before the reply arrives).
+		var moved = characters().filter(c => changes.hasOwnProperty(c.GUID))
+			.map(c => c.name + (changes[c.GUID] ? ' in' : ' out'));
 
-			if (response.error) {
-				Eternity.GenericError.render({msg: response.error});
-				return;
+		SaveMutation.apply({
+			handler: 'updateParty'
+			, rejectErrorField: true
+			, fullRender: true
+			, payload: {changes: changes}
+			, label: 'Party: ' + moved.join(', ')
+			, onStart: () => setBusy(true)
+			, onReset: () => {
+				setBusy(false);
+				self.html.partyManagementDialog.modal('hide');
 			}
-
-			// "Party: Edér in, Aloth out", for Undo.
-			var moved = characters().filter(c => changes.hasOwnProperty(c.GUID))
-				.map(c => c.name + (changes[c.GUID] ? ' in' : ' out'));
-
-			Eternity.SavedGame.render({
-				saveData: Eternity.SavedGame.adopt(response, 'Party: ' + moved.join(', '))
-				, info: Eternity.SavedGame.state.info
-			});
-
-			Eternity.Modifications.transition({modifications: true});
-		};
-
-		var failure = (errno, response) => {
-			setBusy(false);
-			self.html.partyManagementDialog.modal('hide');
-			Eternity.GenericError.render({msg: response});
-		};
-
-		setBusy(true);
-		window.updateParty({
-			request: JSON.stringify({
-				oldSave: Eternity.SavedGame.state.info.absolutePath
-				, savedYet: Eternity.Modifications.state.savedYet
-				, changes: changes
-			})
-			, onSuccess: success
-			, onFailure: failure
+			, onFailure: (errno, message) => {
+				setBusy(false);
+				self.html.partyManagementDialog.modal('hide');
+				Eternity.GenericError.render({msg: message});
+			}
 		});
 	};
 

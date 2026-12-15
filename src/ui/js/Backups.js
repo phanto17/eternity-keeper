@@ -84,9 +84,8 @@ Backups.prototype.refresh = function () {
 
 Backups.prototype.ask = function (request, then) {
 	var self = this;
-	window.backups({
-		request: JSON.stringify(request)
-		, onSuccess: response => then(JSON.parse(response))
+	Rpc.call('backups', request, {
+		onSuccess: then
 		, onFailure: (code, message) => self.transition({
 			loading: false, restoring: null, message: message, failed: true})
 	});

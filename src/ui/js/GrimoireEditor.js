@@ -66,9 +66,6 @@ var GrimoireEditor = function () {
 	var saveData = () => Eternity.SavedGame.state.saveData || {};
 	var grimoires = () => saveData().grimoires || [];
 
-	var markDirty = () =>
-		Eternity.Modifications.transition({modifications: true});
-
 	// ---- who is holding what ------------------------------------------------
 
 	// The save records ownership as the holder's ObjectName on the item's own
@@ -85,112 +82,64 @@ var GrimoireEditor = function () {
 		return found.length > 0 ? found[0] : null;
 	};
 
-	// Whether the holder actually has it equipped, which is the only way the
-	// game will cast out of it. Equipment.HasEquipmentSlot gives the grimoire
-	// slot to wizards alone, so a non-wizard carrying one cannot use it.
-	var equippedBy = grimoire => {
+	// One linear pass over the inventory builds both the item-name and
+	// location lookups for every grimoire in the save, avoiding O(N log N * M)
+	// re-scans inside sort comparisons and list rendering.
+	var buildBookIndex = () => {
 		var inventory = saveData().inventory || {};
-		var characters = inventory.characters || [];
-		for (var i = 0; i < characters.length; i++) {
-			var slots = (characters[i].equipment || {}).slots || [];
-			for (var j = 0; j < slots.length; j++) {
-				if (slots[j].slot === 'Grimoire' && slots[j].item
-					&& slots[j].item.guid === grimoire.guid) {
+		var invChars = inventory.characters || [];
+		var charByGuid = {};
+		(saveData().characters || []).forEach(c => {
+			charByGuid[c.GUID] = c;
+		});
 
-					return characters[i];
-				}
+		var items = {};
+		var locations = {};
+
+		var recordItem = item => {
+			if (item && item.guid) {
+				items[item.guid] = item;
 			}
-		}
-
-		return null;
-	};
-
-	// A container in the inventory payload is {component, maxItems, items},
-	// not a bare array -- and the stash is one of those too.
-	var itemNameOf = grimoire => {
-		var inventory = saveData().inventory || {};
-		var found = null;
-
-		var scan = container => {
-			var items = $.isArray(container)
-				? container : (container || {}).items || [];
-
-			items.forEach(item => {
-				if (item && item.guid === grimoire.guid) found = item;
-			});
 		};
 
-		(inventory.characters || []).forEach(character => {
-			scan(character.pack);
+		invChars.forEach(character => {
+			var who = charByGuid[character.guid] || null;
 			((character.equipment || {}).slots || []).forEach(slot => {
-				if (slot.item) scan([slot.item]);
+				if (slot.item) {
+					recordItem(slot.item);
+					if (slot.slot === 'Grimoire' && slot.item.guid && !locations[slot.item.guid]) {
+						locations[slot.item.guid] = {rank: 0, who: who, text: 'Equipped'};
+					}
+				}
 			});
 		});
 
-		scan(inventory.stash);
-		return found;
-	};
-
-	// Where the book actually is. The Parent alone will not do: the party
-	// stash hangs off Player_*, so every grimoire ever looted claims the
-	// player as its holder. A real mid-game save holds dozens of them.
-	var locationOf = grimoire => {
-		var inventory = saveData().inventory || {};
-		var characters = inventory.characters || [];
-
-		for (var i = 0; i < characters.length; i++) {
-			var slots = (characters[i].equipment || {}).slots || [];
-			for (var j = 0; j < slots.length; j++) {
-				if (slots[j].slot === 'Grimoire' && slots[j].item
-					&& slots[j].item.guid === grimoire.guid) {
-
-					return {rank: 0, who: characters[i], text: 'Equipped'};
+		invChars.forEach(character => {
+			var who = charByGuid[character.guid] || null;
+			((character.pack || {}).items || []).forEach(item => {
+				recordItem(item);
+				if (item && item.guid && !locations[item.guid]) {
+					locations[item.guid] = {rank: 1, who: who, text: 'Carried'};
 				}
-			}
-		}
+			});
+		});
 
-		for (var k = 0; k < characters.length; k++) {
-			var items = (characters[k].pack || {}).items || [];
-			for (var m = 0; m < items.length; m++) {
-				if (items[m] && items[m].guid === grimoire.guid) {
-					return {rank: 1, who: characters[k], text: 'Carried'};
-				}
+		((inventory.stash || {}).items || []).forEach(item => {
+			recordItem(item);
+			if (item && item.guid && !locations[item.guid]) {
+				locations[item.guid] = {rank: 2, who: null, text: 'Stash'};
 			}
-		}
+		});
 
-		var stash = (inventory.stash || {}).items || [];
-		for (var n = 0; n < stash.length; n++) {
-			if (stash[n] && stash[n].guid === grimoire.guid) {
-				return {rank: 2, who: null, text: 'Stash'};
-			}
-		}
-
-		return {rank: 3, who: null, text: 'Elsewhere'};
+		return {items: items, locations: locations};
 	};
 
-	var nameOfCharacter = entry => {
-		if (!entry || !entry.who) {
-			return '';
-		}
+	var ELSEWHERE = {rank: 3, who: null, text: 'Elsewhere'};
 
-		var characters = saveData().characters || [];
-		var found = characters.filter(c => c.GUID === entry.who.guid);
-		return found.length > 0 ? found[0].name : '';
-	};
+	var locationOf = (grimoire, index) => index.locations[grimoire.guid] || ELSEWHERE;
 
-	// Equipped books first, then carried, then the pile in the stash.
-	var sortedGrimoires = () => grimoires().slice().sort((a, b) => {
-		var left = locationOf(a);
-		var right = locationOf(b);
-		if (left.rank !== right.rank) {
-			return left.rank - right.rank;
-		}
-
-		return titleOf(a).localeCompare(titleOf(b));
-	});
-
-	var titleOf = grimoire => {
-		var item = itemNameOf(grimoire);
+	var titleOf = (grimoire, index) => {
+		var item = index.items[grimoire.guid];
 		if (item && item.displayName) {
 			return item.displayName;
 		}
@@ -200,6 +149,17 @@ var GrimoireEditor = function () {
 			.replace(/\s+/g, ' ')
 			.trim() || 'Grimoire';
 	};
+
+	// Equipped books first, then carried, then the pile in the stash.
+	var sortedGrimoires = index => grimoires().slice().sort((a, b) => {
+		var left = locationOf(a, index);
+		var right = locationOf(b, index);
+		if (left.rank !== right.rank) {
+			return left.rank - right.rank;
+		}
+
+		return titleOf(a, index).localeCompare(titleOf(b, index));
+	});
 
 	// ---- the working copy ---------------------------------------------------
 
@@ -292,10 +252,8 @@ var GrimoireEditor = function () {
 			return;
 		}
 
-		window.browseAbilities({
-			request: JSON.stringify({iconKeys: wanted})
-			, onSuccess: response => {
-				var result = JSON.parse(response);
+		Rpc.call('browseAbilities', {iconKeys: wanted}, {
+			onSuccess: result => {
 				var received = result.icons || {};
 				var any = false;
 				for (var key in received) {
@@ -377,15 +335,15 @@ var GrimoireEditor = function () {
 		}
 	};
 
-	var drawList = () => {
+	var drawList = index => {
 		var list = self.html.grmList.empty();
-		var books = sortedGrimoires();
+		var books = sortedGrimoires(index);
 
 		self.html.grmBookCount.text(books.length > 0 ? books.length : '');
 
 		books.forEach(grimoire => {
-			var where = locationOf(grimoire);
-			var who = nameOfCharacter(where);
+			var where = locationOf(grimoire, index);
+			var who = where.who ? where.who.name : '';
 			var row = $('<div>')
 				.addClass('grm-book')
 				.toggleClass('grm-book-selected', grimoire.guid === selected)
@@ -396,7 +354,7 @@ var GrimoireEditor = function () {
 					fetchSpells();
 				});
 
-			row.append($('<div>').addClass('grm-book-name').text(titleOf(grimoire)));
+			row.append($('<div>').addClass('grm-book-name').text(titleOf(grimoire, index)));
 			row.append($('<div>')
 				.addClass('grm-book-where')
 				.toggleClass('grm-book-held', where.rank < 2)
@@ -405,16 +363,13 @@ var GrimoireEditor = function () {
 			row.append($('<div>')
 				.addClass('grm-book-count')
 				.text(spellsOf(grimoire.guid).length + ' spells'
-					+ (contents[grimoire.guid] !== undefined
-						&& spellsOf(grimoire.guid).map(s => s.prefab).join('|')
-							!== storedSpells(grimoire.guid).map(s => s.prefab).join('|')
-						? ' · edited' : '')));
+					+ (bookDirty(grimoire) ? ' · edited' : '')));
 
 			list.append(row);
 		});
 	};
 
-	var drawTitle = () => {
+	var drawTitle = index => {
 		var match = grimoires().filter(g => g.guid === selected);
 		if (match.length < 1) {
 			self.html.grmTitle.text('');
@@ -423,9 +378,9 @@ var GrimoireEditor = function () {
 		}
 
 		var grimoire = match[0];
-		var where = locationOf(grimoire);
-		var who = nameOfCharacter(where);
-		self.html.grmTitle.text(titleOf(grimoire)
+		var where = locationOf(grimoire, index);
+		var who = where.who ? where.who.name : '';
+		self.html.grmTitle.text(titleOf(grimoire, index)
 			+ (who ? '  ·  ' + where.text + ' by ' + who : '  ·  ' + where.text));
 
 		var holder = holderOf(grimoire);
@@ -548,8 +503,9 @@ var GrimoireEditor = function () {
 			selected = grimoires()[0].guid;
 		}
 
-		drawList();
-		drawTitle();
+		var index = buildBookIndex();
+		drawList(index);
+		drawTitle(index);
 		drawChapters();
 		drawBrowse();
 
@@ -569,20 +525,18 @@ var GrimoireEditor = function () {
 			return;
 		}
 
-		window.browseAbilities({
-			request: JSON.stringify({
-				search: self.html.grmSearch.val() || ''
-				, kind: 'spell'
-				// Only a wizard casts out of a grimoire; every other caster
-				// knows their spells outright.
-				, spellClass: 'Wizard'
-				, anyClass: true
-				, sort: browseSort
-				, offset: browseOffset
-				, limit: BROWSE_PAGE
-			})
-			, onSuccess: response => {
-				var result = JSON.parse(response);
+		Rpc.call('browseAbilities', {
+			search: self.html.grmSearch.val() || ''
+			, kind: 'spell'
+			// Only a wizard casts out of a grimoire; every other caster
+			// knows their spells outright.
+			, spellClass: 'Wizard'
+			, anyClass: true
+			, sort: browseSort
+			, offset: browseOffset
+			, limit: BROWSE_PAGE
+		}, {
+			onSuccess: result => {
 				var page = result.abilities || [];
 				browseSpells = browseOffset > 0
 					? browseSpells.concat(page) : page;
@@ -613,28 +567,24 @@ var GrimoireEditor = function () {
 				, spells: contents[grimoire.guid].map(spell => spell.prefab)
 			}));
 
-		self.state.working = true;
-		redraw('Applying…');
-
-		window.updateGrimoires({
-			request: JSON.stringify({
-				oldSave: Eternity.SavedGame.state.info.absolutePath
-				, savedYet: Eternity.Modifications.state.savedYet
-				, grimoires: payload
-			})
-			, onSuccess: response => {
+		var changed = payload.length;
+		SaveMutation.apply({
+			handler: 'updateGrimoires'
+			, payload: {grimoires: payload}
+			, label: 'Grimoire: ' + changed + (changed === 1 ? ' book' : ' books') + ' changed'
+			, fallbackError: 'The grimoire could not be updated.'
+			, onStart: () => {
+				self.state.working = true;
+				redraw('Applying…');
+			}
+			, onReset: () => {
 				self.state.working = false;
 				contents = {};
-
-				var changed = payload.length;
-				Eternity.SavedGame.transition({saveData: Eternity.SavedGame.adopt(JSON.parse(response)
-					, 'Grimoire: ' + changed + (changed === 1 ? ' book' : ' books') + ' changed')});
-				markDirty();
-				redraw('Grimoire updated. Save to write it to a file.');
 			}
+			, onApplied: () => redraw('Grimoire updated. Save to write it to a file.')
 			, onFailure: (code, message) => {
 				self.state.working = false;
-				redraw(message || 'The grimoire could not be updated.');
+				redraw(message);
 			}
 		});
 	};
@@ -653,8 +603,6 @@ var GrimoireEditor = function () {
 		browseTotal = 0;
 	};
 
-	var searchTimer = null;
-
 	self.init = function () {
 		// The menu item is bound by SavedGame every time a save opens:
 		// Editor.js calls .off() on it whenever the save list is showing, so a
@@ -662,13 +610,10 @@ var GrimoireEditor = function () {
 		self.html.grmApply.click(self.apply.bind(self));
 		self.html.grmRevert.click(self.revert.bind(self));
 
-		self.html.grmSearch.keyup(() => {
-			clearTimeout(searchTimer);
-			searchTimer = setTimeout(() => {
-				browseOffset = 0;
-				fetchSpells();
-			}, 150);
-		});
+		self.html.grmSearch.keyup(UiWidgets.debounce(() => {
+			browseOffset = 0;
+			fetchSpells();
+		}, 150));
 
 		self.html.grmBrowseMore.click(() => {
 			browseOffset += BROWSE_PAGE;
@@ -681,6 +626,10 @@ var GrimoireEditor = function () {
 
 		if (!self.state.enabled) {
 			self.reset();
+			return;
+		}
+
+		if (!self.html.grimoireView.is(':visible')) {
 			return;
 		}
 

@@ -33,18 +33,7 @@ var VendorEditor = function () {
 	var self = this;
 
 	var ICON_BATCH = 200;
-
-	// The game's own inventory filter categories (UIInventoryFilter), as the
-	// stash uses them.
-	var FILTERS = [
-		{value: 1, icon: 'fa-crosshairs', label: 'Weapons'}
-		, {value: 2, icon: 'fa-shield', label: 'Armour'}
-		, {value: 8, icon: 'fa-user', label: 'Clothing'}
-		, {value: 16, icon: 'fa-flask', label: 'Consumables'}
-		, {value: 32, icon: 'fa-leaf', label: 'Ingredients'}
-		, {value: 64, icon: 'fa-star', label: 'Quest items'}
-		, {value: 128, icon: 'fa-ellipsis-h', label: 'Miscellaneous'}
-	];
+	var FILTERS = GameRules.FILTERS;
 
 	var TOOLTIP_BREAK = String.fromCharCode(10);
 
@@ -73,7 +62,6 @@ var VendorEditor = function () {
 	var iconsRequested = {};
 
 	var keyOf = vendor => vendor.file + '|' + vendor.id;
-	var markDirty = () => Eternity.Modifications.transition({modifications: true});
 	var number = n => (n || 0).toLocaleString('en-US');
 
 	var marksAt = vendor => marked[keyOf(vendor)] || {};
@@ -386,10 +374,9 @@ var VendorEditor = function () {
 		});
 
 		for (var start = 0; start < wanted.length; start += ICON_BATCH) {
-			window.browseItems({
-				request: JSON.stringify({iconKeys: wanted.slice(start, start + ICON_BATCH)})
-				, onSuccess: response => {
-					$.extend(iconCache, JSON.parse(response).icons || {});
+			Rpc.call('browseItems', {iconKeys: wanted.slice(start, start + ICON_BATCH)}, {
+				onSuccess: result => {
+					$.extend(iconCache, result.icons || {});
 					if (self.state.visible) {
 						redrawStockOnly();
 					}
@@ -415,13 +402,11 @@ var VendorEditor = function () {
 		loadError = '';
 		redraw(message);
 
-		window.getVendors({
-			request: JSON.stringify({
-				oldSave: Eternity.SavedGame.state.info.absolutePath
-				, savedYet: Eternity.Modifications.state.savedYet
-			})
-			, onSuccess: response => {
-				var result = JSON.parse(response);
+		Rpc.call('getVendors', {
+			oldSave: Eternity.SavedGame.state.info.absolutePath
+			, savedYet: Eternity.Modifications.state.savedYet
+		}, {
+			onSuccess: result => {
 				loading = false;
 				vendors = result.vendors || [];
 				unreadable = result.unreadable || [];
@@ -493,30 +478,26 @@ var VendorEditor = function () {
 			}));
 
 		var count = totalMarked();
-		self.state.working = true;
-		redraw('Taking ' + number(count) + (count === 1 ? ' item' : ' items') + ' out of stock…');
+		var summaryText = 'Took ' + number(count) + (count === 1 ? ' item' : ' items') + ' out of '
+			+ removals.length + (removals.length === 1 ? ' vendor’s' : ' vendors’') + ' stock';
 
-		window.updateVendors({
-			request: JSON.stringify({
-				oldSave: Eternity.SavedGame.state.info.absolutePath
-				, savedYet: Eternity.Modifications.state.savedYet
-				, removals: removals
-			})
-			, onSuccess: response => {
+		SaveMutation.apply({
+			handler: 'updateVendors'
+			, payload: {removals: removals}
+			, label: 'Vendors: ' + summaryText.charAt(0).toLowerCase() + summaryText.slice(1)
+			, fallbackError: 'The vendors could not be updated.'
+			, onStart: () => {
+				self.state.working = true;
+				redraw('Taking ' + number(count) + (count === 1 ? ' item' : ' items') + ' out of stock…');
+			}
+			, onReset: () => {
 				self.state.working = false;
 				marked = {};
-
-				Eternity.SavedGame.transition({saveData: Eternity.SavedGame.adopt(JSON.parse(response)
-					, 'Vendors: took ' + number(count) + (count === 1 ? ' item' : ' items') + ' out of '
-						+ removals.length + (removals.length === 1 ? ' vendor’s' : ' vendors’') + ' stock')});
-				markDirty();
-				load('Took ' + number(count) + (count === 1 ? ' item' : ' items') + ' out of '
-					+ removals.length + (removals.length === 1 ? ' vendor’s' : ' vendors’')
-					+ ' stock. Save to write it to a file.');
 			}
+			, onApplied: () => load(summaryText + '. Save to write it to a file.')
 			, onFailure: (code, message) => {
 				self.state.working = false;
-				redraw(message || 'The vendors could not be updated.');
+				redraw(message);
 			}
 		});
 	};

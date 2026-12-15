@@ -41,24 +41,10 @@
 // staged and applied by them, so theirs is always the truth there. Those same
 // scopes are all Save writes, so `writable` is what a Save request carries.
 var SaveMerge = (function () {
-	// The raw table hands back strings for numbers it never touched.
-	var same = (a, b) => a === b
-		|| (a !== null && a !== undefined && b !== null && b !== undefined
-			&& String(a) === String(b));
-
-	var valuesOf = bag => {
-		var out = {};
-		Object.keys(bag || {}).forEach(key => {
-			var entry = bag[key];
-			if (entry && typeof entry === 'object' && 'value' in entry) {
-				out[key] = entry.value;
-			}
-		});
-
-		return out;
-	};
-
-	var copy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+	var scope = (typeof SaveScope !== 'undefined') ? SaveScope : require('./SaveScope.js');
+	var same = scope.same;
+	var valuesOf = scope.valuesOf;
+	var copy = scope.copy;
 
 	/**
 	 * What the server sent, reduced to the values a merge compares against.

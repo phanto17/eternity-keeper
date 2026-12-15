@@ -166,15 +166,13 @@ var PortraitPicker = function () {
 		loading = true;
 		redraw();
 
-		window.browsePortraits({
-			request: JSON.stringify({
-				search: self.html.portraitSearch.val() || ''
-				, category: category
-				, offset: offset
-				, limit: PAGE
-			})
-			, onSuccess: response => {
-				var result = JSON.parse(response);
+		Rpc.call('browsePortraits', {
+			search: self.html.portraitSearch.val() || ''
+			, category: category
+			, offset: offset
+			, limit: PAGE
+		}, {
+			onSuccess: result => {
 				loading = false;
 				portraits = offset > 0
 					? portraits.concat(result.portraits || []) : (result.portraits || []);
@@ -217,12 +215,8 @@ var PortraitPicker = function () {
 		// The character view draws the large image, which is seven times the
 		// bytes of the thumbnail in the grid, so it is fetched only once a
 		// portrait has actually been picked.
-		window.browsePortraits({
-			request: JSON.stringify({largePath: portrait.large})
-			, onSuccess: response => {
-				var result = JSON.parse(response);
-				commit(result.image);
-			}
+		Rpc.call('browsePortraits', {largePath: portrait.large}, {
+			onSuccess: result => commit(result.image)
 			, onFailure: () => commit(null)
 		});
 	};
@@ -240,16 +234,11 @@ var PortraitPicker = function () {
 		self.html.portraitDialog.modal('hide');
 	};
 
-	var searchTimer = null;
-
 	self.init = () => {
-		self.html.portraitSearch.keyup(() => {
-			clearTimeout(searchTimer);
-			searchTimer = setTimeout(() => {
-				offset = 0;
-				fetch();
-			}, 150);
-		});
+		self.html.portraitSearch.keyup(UiWidgets.debounce(() => {
+			offset = 0;
+			fetch();
+		}, 150));
 
 		self.html.portraitMore.click(() => {
 			offset += PAGE;

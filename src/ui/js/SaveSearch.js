@@ -379,12 +379,11 @@ SaveSearch.prototype.search = function () {
 	var interval = null;
 	var searchPath = this.html.savedGameLocation.val();
 
-	var success = response => {
+	var success = reply => {
 		clearInterval(interval);
 		Eternity.Progress.render({});
 		self.transition({searching: false});
 
-		var reply = JSON.parse(response);
 		var unreadable = reply.unreadable || [];
 		if (reply.error) {
 			// Nothing of the last search is left to open: every search starts
@@ -406,10 +405,8 @@ SaveSearch.prototype.search = function () {
 	};
 
 	var pollForUpdate = () => {
-		window.checkExtractionProgress({
-			request: "true"
-			, onSuccess: response =>
-				Eternity.Progress.render({percentage: JSON.parse(response).update})
+		Rpc.call('checkExtractionProgress', 'true', {
+			onSuccess: reply => Eternity.Progress.render({percentage: reply.update})
 			, onFailure: console.error.bind(console, 'Error checking for extraction progress.')
 		});
 	};
@@ -421,9 +418,8 @@ SaveSearch.prototype.search = function () {
 	Eternity.GenericError.render({});
 	self.transition({searchPath: searchPath, searching: true, selected: -1});
 	interval = setInterval(pollForUpdate, 1000);
-	window.listSavedGames({
-		request: searchPath
-		, onSuccess: success
+	Rpc.call('listSavedGames', searchPath, {
+		onSuccess: success
 		, onFailure: failure
 	});
 };
@@ -433,7 +429,6 @@ SaveSearch.prototype.open = function (info, i) {
 
 	var success = response => {
 		self.transition({opening: false});
-		response = JSON.parse(response);
 
 		if (response.error) {
 			var msg;
@@ -467,9 +462,8 @@ SaveSearch.prototype.open = function (info, i) {
 
 	Eternity.GenericError.render({});
 	self.transition({opening: i, selected: i});
-	window.openSavedGame({
-		request: info.absolutePath
-		, onSuccess: success
+	Rpc.call('openSavedGame', info.absolutePath, {
+		onSuccess: success
 		, onFailure: failure
 	});
 };
@@ -482,7 +476,7 @@ SaveSearch.prototype.renamePrompt = function () {
 		return;
 	}
 
-	self.html.renameSaveInput.val(info.userSaveName || info.sceneTitle || info.systemName);
+	self.html.renameSaveInput.val(GameRules.saveDisplayName(info));
 	self.html.renameSaveDialog.find('.pm-dialog-subject').text(saveNameOf(info));
 	self.html.renameSaveDialog.modal({backdrop: 'static', keyboard: false});
 };
@@ -498,37 +492,33 @@ SaveSearch.prototype.renameConfirmed = function () {
 
 	var setBusy = busy => {
 		self.state.busy = busy;
-		self.html.renameSaveConfirm
-			.prop('disabled', busy)
-			.html(busy
-				? '<i class="fa fa-spinner fa-pulse"></i> Working&hellip;'
-				: '<i>&#10094;</i> Rename <i>&#10095;</i>');
-		self.html.renameSaveDialog.find('[data-dismiss]').prop('disabled', busy);
+		UiWidgets.setModalBusy(self.html.renameSaveDialog, self.html.renameSaveConfirm, busy
+			, '<i class="fa fa-spinner fa-pulse"></i> Working&hellip;'
+			, '<i>&#10094;</i> Rename <i>&#10095;</i>');
 	};
 
-	var success = response => {
+	var success = reply => {
 		setBusy(false);
 		self.html.renameSaveDialog.modal('hide');
-		info.userSaveName = JSON.parse(response).userSaveName;
+		info.userSaveName = reply.userSaveName;
 		// A new list, so render() draws the tiles again: it redraws them only
 		// when the list itself changes, not when one entry is edited in place.
 		self.transition({saves: self.state.saves.slice()});
 	};
 
-	var failure = (errno, response) => {
+	var failure = (errno, message) => {
 		setBusy(false);
 		self.html.renameSaveDialog.modal('hide');
-		Eternity.GenericError.render({msg: response});
+		Eternity.GenericError.render({msg: message});
 	};
 
 	setBusy(true);
-	window.renameSavedGame({
-		request: JSON.stringify({
-			savePath: self.saveFilePath(info)
-			, extractedPath: info.absolutePath
-			, newName: newName
-		})
-		, onSuccess: success
+	Rpc.call('renameSavedGame', {
+		savePath: self.saveFilePath(info)
+		, extractedPath: info.absolutePath
+		, newName: newName
+	}, {
+		onSuccess: success
 		, onFailure: failure
 	});
 };
@@ -555,12 +545,9 @@ SaveSearch.prototype.deleteConfirmed = function () {
 
 	var setBusy = busy => {
 		self.state.busy = busy;
-		self.html.deleteSaveConfirm
-			.prop('disabled', busy)
-			.html(busy
-				? '<i class="fa fa-spinner fa-pulse"></i> Working&hellip;'
-				: '<i>&#10094;</i> Delete <i>&#10095;</i>');
-		self.html.deleteSaveDialog.find('[data-dismiss]').prop('disabled', busy);
+		UiWidgets.setModalBusy(self.html.deleteSaveDialog, self.html.deleteSaveConfirm, busy
+			, '<i class="fa fa-spinner fa-pulse"></i> Working&hellip;'
+			, '<i>&#10094;</i> Delete <i>&#10095;</i>');
 	};
 
 	var success = () => {
@@ -572,21 +559,15 @@ SaveSearch.prototype.deleteConfirmed = function () {
 		self.transition({saves: saves, selected: -1});
 	};
 
-	var failure = (errno, response) => {
+	var failure = (errno, message) => {
 		setBusy(false);
 		self.html.deleteSaveDialog.modal('hide');
-		var msg = response;
-		try {
-			msg = JSON.parse(response).error || response;
-		} catch (e) {
-			// Not JSON; show as-is.
-		}
-		Eternity.GenericError.render({msg: msg});
+		Eternity.GenericError.render({msg: message});
 	};
 
 	setBusy(true);
-	window.deleteSavedGame({
-		request: self.saveFilePath(info)
+	Rpc.call('deleteSavedGame', self.saveFilePath(info), {
+		parseJson: false
 		, onSuccess: success
 		, onFailure: failure
 	});
@@ -611,12 +592,12 @@ SaveSearch.prototype.convertPrompt = function () {
 			$('<i class="fa fa-spinner fa-pulse">'), ' Reading the save…'));
 	self.html.convertSaveDialog.modal({backdrop: 'static', keyboard: false});
 
-	window.convertSave({
-		request: JSON.stringify({savePath: self.saveFilePath(info), convert: false})
-		, onSuccess: response => self.describeFormat(JSON.parse(response))
-		, onFailure: (errno, response) =>
+	Rpc.call('convertSave', {savePath: self.saveFilePath(info), convert: false}, {
+		fallbackError: 'Unable to read the save.'
+		, onSuccess: report => self.describeFormat(report)
+		, onFailure: (errno, message) =>
 			self.html.convertSaveBody.empty().append(
-				$('<p class="cnv-problem">').text(response || 'Unable to read the save.'))
+				$('<p class="cnv-problem">').text(message))
 	});
 };
 
@@ -672,16 +653,12 @@ SaveSearch.prototype.convertConfirmed = function () {
 
 	var setBusy = busy => {
 		self.state.busy = busy;
-		self.html.convertSaveConfirm
-			.prop('disabled', busy)
-			.html(busy
-				? '<i class="fa fa-spinner fa-pulse"></i> Converting&hellip;'
-				: '<i>&#10094;</i> Convert <i>&#10095;</i>');
-		self.html.convertSaveDialog.find('[data-dismiss]').prop('disabled', busy);
+		UiWidgets.setModalBusy(self.html.convertSaveDialog, self.html.convertSaveConfirm, busy
+			, '<i class="fa fa-spinner fa-pulse"></i> Converting&hellip;'
+			, '<i>&#10094;</i> Convert <i>&#10095;</i>');
 	};
 
-	var success = response => {
-		var result = JSON.parse(response);
+	var success = result => {
 		setBusy(false);
 		self.html.convertSaveConfirm.prop('disabled', true);
 
@@ -697,15 +674,15 @@ SaveSearch.prototype.convertConfirmed = function () {
 			+ 'other machine’s saves folder to load it there.'));
 	};
 
-	var failure = (errno, response) => {
+	var failure = (errno, message) => {
 		setBusy(false);
 		self.html.convertSaveBody.empty().append(
-			$('<p class="cnv-problem">').text(response || 'The conversion failed.'));
+			$('<p class="cnv-problem">').text(message));
 	};
 
 	setBusy(true);
-	window.convertSave({
-		request: JSON.stringify({savePath: self.saveFilePath(info), convert: true})
+	Rpc.call('convertSave', {savePath: self.saveFilePath(info), convert: true}, {
+		fallbackError: 'The conversion failed.'
 		, onSuccess: success
 		, onFailure: failure
 	});

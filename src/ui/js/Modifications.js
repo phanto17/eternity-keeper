@@ -32,24 +32,7 @@ var Modifications = function () {
 	self.html = {};
 	self.proceedingFromPrompt = false;
 
-	var ensureBackupBadge = () => {
-		if (!self.html.saveNameDialog || self.html.saveBackupBadge) {
-			return;
-		}
-
-		var badge = $(
-			'<div class="ek-backup-badge" id="saveBackupBadge">'
-			+ '  <i class="fa fa-shield"></i>'
-			+ '  <span>Your original save is never overwritten. If a save of this name is already '
-			+ 'there, a copy of it is kept in <em>File &rarr; Backups</em> first.</span>'
-			+ '</div>');
-
-		self.html.saveNameDialog.find('.modal-body').append(badge);
-		self.html.saveBackupBadge = badge;
-	};
-
 	self.init = () => {
-		ensureBackupBadge();
 		self.html.saveButton.click(self.save.bind(self));
 		self.html.saveChanges.click(self.save.bind(self));
 		self.html.dontSaveChanges.click(self.discardChanges.bind(self));
@@ -110,7 +93,7 @@ var Modifications = function () {
 };
 
 Modifications.prototype.suggestSaveName = function (info) {
-	return (info.userSaveName || info.sceneTitle || info.systemName) + ' (edited)';
+	return GameRules.saveDisplayName(info) + ' (edited)';
 };
 
 // The name typed above only becomes the save's display name; on disk the game
@@ -123,10 +106,8 @@ Modifications.prototype.refreshSaveTarget = function () {
 	self.html.saveTargetFile.text('working it out…');
 	self.html.saveTargetFolder.text('');
 
-	window.saveTarget({
-		request: JSON.stringify({action: 'preview', oldSave: info.absolutePath || ''})
-		, onSuccess: response => {
-			var target = JSON.parse(response);
+	Rpc.call('saveTarget', {action: 'preview', oldSave: info.absolutePath || ''}, {
+		onSuccess: target => {
 			self.html.saveTargetFile.text(target.fileName || '(unknown)');
 			self.html.saveTargetFolder.text(target.directory || '(not set)')
 				.attr('title', target.directory || '');
@@ -145,13 +126,11 @@ Modifications.prototype.refreshSaveTarget = function () {
 Modifications.prototype.chooseSaveFolder = function () {
 	var self = this;
 
-	window.saveTarget({
-		request: JSON.stringify({
-			action: 'choose'
-			, fileName: self.html.saveTargetFile.text() || ''
-		})
-		, onSuccess: response => {
-			var target = JSON.parse(response);
+	Rpc.call('saveTarget', {
+		action: 'choose'
+		, fileName: self.html.saveTargetFile.text() || ''
+	}, {
+		onSuccess: target => {
 			self.html.saveTargetFolder.text(target.directory).attr('title', target.directory);
 		}
 		, onFailure: () => {
@@ -190,28 +169,17 @@ Modifications.prototype.save = function () {
 			Eternity.SaveSearch.transition({});
 			self.render({});
 		} else if (self.state.closing) {
-			window.closeWindow({
-				request: 'true'
-				, onSuccess: () => {}
-				, onFailure: () => {}
-			});
+			Rpc.call('closeWindow', 'true', {parseJson: false});
 		} else {
 			self.transition({modifications: false, savedYet: true, saving: false});
 			self.showSavedToast();
 		}
 	};
 
-	var failure = (errno, response) => {
+	var failure = (errno, message) => {
 		self.html.saveNameDialog.modal('hide');
 		self.html.saveChangesDialog.modal('hide');
 		self.transition({saving: false, switching: false, closing: false});
-		var message = response || 'Could not save the file.';
-		try {
-			var parsed = JSON.parse(response);
-			if (parsed && parsed.error) {
-				message = parsed.error;
-			}
-		} catch (ignored) {}
 		Eternity.GenericError.render({msg: message});
 	};
 
@@ -235,8 +203,9 @@ Modifications.prototype.save = function () {
 	};
 
 	self.transition({saving: true});
-	window.saveChanges({
-		request: JSON.stringify(request)
+	Rpc.call('saveChanges', request, {
+		parseJson: false
+		, fallbackError: 'Could not save the file.'
 		, onSuccess: success
 		, onFailure: failure
 	});
@@ -276,11 +245,7 @@ Modifications.prototype.discardChanges = function () {
 		self.render({});
 		self.html.saveChangesDialog.modal('hide');
 	} else if (closing) {
-		window.closeWindow({
-			request: 'true'
-			, onSuccess: () => {}
-			, onFailure: () => {}
-		});
+		Rpc.call('closeWindow', 'true', {parseJson: false});
 	}
 };
 

@@ -236,14 +236,13 @@ var EditHistory = function () {
 		paint();
 		var asked = history.ask();
 
-		window.changeHistory({
-			request: JSON.stringify({
-				oldSave: Eternity.SavedGame.state.info.absolutePath
-				, savedYet: Eternity.Modifications.state.savedYet
-				, action: undoing ? 'undo' : 'redo'
-				, step: step.step
-			})
-			, onSuccess: response => {
+		Rpc.call('changeHistory', {
+			oldSave: Eternity.SavedGame.state.info.absolutePath
+			, savedYet: Eternity.Modifications.state.savedYet
+			, action: undoing ? 'undo' : 'redo'
+			, step: step.step
+		}, {
+			onSuccess: parsed => {
 				busy = false;
 
 				// The save was closed while this was on its way: there is
@@ -252,7 +251,7 @@ var EditHistory = function () {
 					return;
 				}
 
-				var merged = Eternity.SavedGame.adopt(JSON.parse(response));
+				var merged = Eternity.SavedGame.adopt(parsed);
 				// A sale's money came in with its Apply and goes out with it.
 				SaveHistory.moveCredit(merged, step, undoing);
 				history.settle(step, undoing, merged, asked);

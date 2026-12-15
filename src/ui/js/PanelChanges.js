@@ -52,26 +52,12 @@ var PanelChanges = function () {
 	var characters = {};
 	var globals = null;
 
-	var clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
+	var clone = SaveScope.copy;
+	var same = SaveScope.same;
+	var valuesOf = SaveScope.valuesOf;
 	var saveData = () => Eternity.SavedGame.state.saveData || {};
 
-	var characterOf = guid =>
-		(saveData().characters || []).filter(c => c.GUID === guid)[0] || null;
-
-	// A baseline copies only the values, not the {type, value} wrappers'
-	// identity: reverting writes back into the live wrappers so nothing that
-	// holds a reference to them goes stale (invariant 12 -- never replace
-	// saveData wholesale).
-	var valuesOf = bag => {
-		var out = {};
-		Object.keys(bag || {}).forEach(key => {
-			if (bag[key] && typeof bag[key] === 'object' && 'value' in bag[key]) {
-				out[key] = clone(bag[key].value);
-			}
-		});
-
-		return out;
-	};
+	var characterOf = guid => SaveScope.characterByGuid(saveData(), guid);
 
 	var restoreValues = (bag, baseline) => {
 		var changed = 0;
@@ -111,20 +97,6 @@ var PanelChanges = function () {
 		});
 
 		return count;
-	};
-
-	// The raw table hands back strings for numbers it never touched, so a
-	// loose comparison is what "unchanged" actually means here.
-	var same = (a, b) => {
-		if (a === b) {
-			return true;
-		}
-
-		if (a == null || b == null) {
-			return false;
-		}
-
-		return String(a) === String(b);
 	};
 
 	// ---- the globals tree ----------------------------------------------------

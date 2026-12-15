@@ -1,0 +1,299 @@
+@charset "utf-8";
+
+/**
+ *  Eternity Keeper, a Pillars of Eternity save game editor.
+ *  Copyright (C) 2015-2026 the authors.
+ *
+ *  Base typography, dark canvas, scrollbars, animations, and shared controls.
+ *  Engineered for embedded JCEF (Chromium 45): no CSS Grid, no flexbox gap,
+ *  no custom properties, no position: sticky, no backdrop-filter.
+ */
+
+html, * {
+	font-family: "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
+}
+
+body {
+	background: linear-gradient(160deg, #2b241c 0%, #241e17 55%, #1f1912 100%) fixed;
+	font-size: 15px;
+}
+
+.container-fluid.dark-theme {
+	color: #d6c9a8;
+}
+
+.container-fluid.dark-theme .form-control {
+	color: #e8dcbc;
+	background-color: #17120d;
+	border: 1px solid #0e0b08;
+	box-shadow: inset 0 0 0 1px #4d4234;
+	border-radius: 3px;
+	transition: box-shadow .2s;
+}
+
+.container-fluid.dark-theme .form-control::-webkit-input-placeholder {
+	color: #8a7a5c;
+}
+
+.container-fluid.dark-theme .form-control:focus {
+	color: #fff;
+	background-color: #17120d;
+	border-color: #0e0b08;
+	box-shadow: inset 0 0 0 1px #c9b47e;
+}
+
+.container-fluid.dark-theme .form-control[disabled] {
+	background-color: #211b15;
+	opacity: .6;
+}
+
+.container-fluid.dark-theme label {
+	font-weight: normal;
+	color: #d6c9a8;
+}
+
+.form-control.icon-left {
+	padding-left: 30px;
+}
+
+.input-group span.icon-left {
+	position: absolute;
+	top: 7px;
+	left: 10px;
+	color: #8a7a5c;
+	z-index: 2;
+}
+
+.btn {
+	transition: background-color .2s, color .15s, box-shadow .15s;
+}
+
+.container-fluid.dark-theme .btn-primary {
+	color: #e8dcbc;
+	background: linear-gradient(#332a1f, #1d1710);
+	border: 2px solid #0e0b08;
+	box-shadow: inset 0 0 0 1px #5a4c38;
+	border-radius: 3px;
+}
+
+.container-fluid.dark-theme .btn-primary:hover {
+	color: #fff;
+	background: linear-gradient(#3a3024, #241d15);
+	box-shadow: inset 0 0 0 1px #c9b47e;
+}
+
+.clickable {
+	cursor: pointer;
+}
+
+table.dark-theme > thead > tr > th {
+	border-bottom: 2px solid #4d4234;
+	color: #e8dcbc;
+	padding: 8px;
+}
+
+table.dark-theme > tbody > tr > td {
+	border-top: 1px solid #3a3126;
+	color: #d6c9a8;
+	padding: 8px;
+}
+
+.table-search {
+	width: 240px;
+}
+
+span.danger {
+	color: #e64759;
+}
+
+.pm-btn {
+	background: linear-gradient(#332a1f, #1d1710);
+	border: 2px solid #0e0b08;
+	box-shadow: inset 0 0 0 1px #5a4c38;
+	color: #e8dcbc;
+	font-size: 17px;
+	font-weight: 600;
+	padding: 8px 0;
+	border-radius: 3px;
+	transition: color .15s, box-shadow .15s;
+}
+
+.pm-btn:hover {
+	color: #fff;
+	box-shadow: inset 0 0 0 1px #c9b47e;
+}
+
+.pm-btn i {
+	font-style: normal;
+	color: #8a7a5c;
+	font-size: 13px;
+	margin: 0 8px;
+}
+
+.pm-btn-dialog {
+	padding: 6px 14px;
+	font-size: 15px;
+}
+
+.pm-btn-danger {
+	color: #e3b8b8;
+}
+
+.pm-btn-danger:hover {
+	color: #fff;
+	box-shadow: inset 0 0 0 1px #c07e7e;
+}
+
+.pm-btn[disabled] {
+	opacity: .5;
+	cursor: default;
+}
+
+.pm-btn[disabled]:hover {
+	color: #e8dcbc;
+	box-shadow: inset 0 0 0 1px #5a4c38;
+}
+
+body,
+.container-fluid.dark-theme .form-control,
+table.dark-theme > thead > tr > th,
+table.dark-theme > tbody > tr > td {
+	transition: background-color .3s ease, color .3s ease, border-color .3s ease;
+}
+
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+::-webkit-scrollbar-track {
+	background: rgba(0, 0, 0, .25);
+	border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb {
+	background: rgba(201, 180, 126, .28);
+	border-radius: 5px;
+	border: 2px solid transparent;
+	background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background: rgba(201, 180, 126, .45);
+	background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
+
+html {
+	overflow-y: scroll;
+}
+
+@keyframes finder-pulse {
+	50% {
+		box-shadow: 0 0 0 2px #fff3c4, 0 0 18px 6px rgba(240, 213, 138, .9);
+	}
+}
+
+@keyframes ekFadeSlideUp {
+	0% {
+		opacity: 0;
+		-webkit-transform: translate3d(0, 8px, 0);
+		transform: translate3d(0, 8px, 0);
+	}
+	100% {
+		opacity: 1;
+		-webkit-transform: translate3d(0, 0, 0);
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes ekTileCascade {
+	0% {
+		opacity: 0;
+		-webkit-transform: translate3d(0, 10px, 0) scale(0.985);
+		transform: translate3d(0, 10px, 0) scale(0.985);
+	}
+	100% {
+		opacity: 1;
+		-webkit-transform: translate3d(0, 0, 0) scale(1);
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes ekProgressShimmer {
+	0% {
+		background-position: 200% 0;
+	}
+	100% {
+		background-position: -200% 0;
+	}
+}
+
+@keyframes ekPulseGlow {
+	0%, 100% {
+		box-shadow: inset 0 0 0 2px #d8b55b, 0 8px 26px rgba(0, 0, 0, .55), 0 0 14px rgba(216, 181, 91, .28);
+	}
+	50% {
+		box-shadow: inset 0 0 0 2px #f0d58a, 0 8px 30px rgba(0, 0, 0, .65), 0 0 22px rgba(240, 213, 138, .52);
+	}
+}
+
+@keyframes ekAlertSlideDown {
+	0% {
+		opacity: 0;
+		-webkit-transform: translate3d(0, -8px, 0);
+		transform: translate3d(0, -8px, 0);
+	}
+	100% {
+		opacity: 1;
+		-webkit-transform: translate3d(0, 0, 0);
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+.ek-view-enter {
+	animation: ekFadeSlideUp .22s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.ek-char-switch {
+	animation: ekFadeSlideUp .18s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.ek-tile-enter {
+	animation: ekTileCascade .24s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.ek-fab-enter {
+	animation: ekFadeSlideUp .20s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.ek-alert-enter {
+	animation: ekAlertSlideDown .22s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+body {
+	background-color: #1e1812;
+	background-image: linear-gradient(160deg, #261f18 0%, #1c1712 55%, #14100c 100%);
+	-webkit-font-smoothing: antialiased;
+}
+
+input.form-control, select.form-control {
+	font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+.btn, .pm-btn {
+	transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease, -webkit-transform .14s ease, transform .14s ease;
+}
+
+.btn:hover:not([disabled]), .pm-btn:hover:not([disabled]) {
+	-webkit-transform: translateY(-1px);
+	transform: translateY(-1px);
+}
+
+.btn:active:not([disabled]), .pm-btn:active:not([disabled]) {
+	-webkit-transform: translateY(0) scale(0.98);
+	transform: translateY(0) scale(0.98);
+}

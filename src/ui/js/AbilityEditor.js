@@ -51,7 +51,6 @@ var AbilityEditor = function () {
 	var browseAvailable = true;
 	var browseEntries = [];
 	var browseAnyClass = false;
-	var browseTimer = null;
 	var browsedFor = null;   // character the current browse results were fetched for
 
 	// Sorted on the server, because the browser pages: reordering the window
@@ -217,10 +216,8 @@ var AbilityEditor = function () {
 
 		if (wanted.length < 1) return;
 
-		window.browseAbilities({
-			request: JSON.stringify({iconKeys: wanted})
-			, onSuccess: response => {
-				var result = JSON.parse(response);
+		Rpc.call('browseAbilities', {iconKeys: wanted}, {
+			onSuccess: result => {
 				var received = result.icons || {};
 				var any = false;
 				for (var key in received) {
@@ -505,32 +502,27 @@ var AbilityEditor = function () {
 		});
 	};
 
-	var scheduleBrowse = () => {
-		window.clearTimeout(browseTimer);
-		browseTimer = window.setTimeout(() => {
-			browseOffset = 0;
-			requestBrowse();
-		}, 250);
-	};
+	var scheduleBrowse = UiWidgets.debounce(() => {
+		browseOffset = 0;
+		requestBrowse();
+	}, 250);
 
 	var requestBrowse = () => {
 		var character = liveIdentity(self.state.character);
 
-		window.browseAbilities({
-			request: JSON.stringify({
-				search: self.html.ablBrowseSearch.val() || ''
-				, kind: browseKind
-				, characterClass: character.characterClass
-				, progressionTable: character.progressionTable
-				, subrace: character.characterSubrace
-				, isPlayer: character.isPlayer
-				, anyClass: browseAnyClass
-				, sort: browseSort
-				, offset: browseOffset
-				, limit: browseLimit
-			})
-			, onSuccess: response => {
-				var result = JSON.parse(response);
+		Rpc.call('browseAbilities', {
+			search: self.html.ablBrowseSearch.val() || ''
+			, kind: browseKind
+			, characterClass: character.characterClass
+			, progressionTable: character.progressionTable
+			, subrace: character.characterSubrace
+			, isPlayer: character.isPlayer
+			, anyClass: browseAnyClass
+			, sort: browseSort
+			, offset: browseOffset
+			, limit: browseLimit
+		}, {
+			onSuccess: result => {
 				browseEntries = result.abilities || [];
 				browseTotal = result.total || 0;
 				browseAvailable = !!result.available;
@@ -888,30 +880,24 @@ AbilityEditor.prototype.apply = function () {
 		return;
 	}
 
-	self.transition({working: true, character: self.state.character});
-	self.setStatus('Applying ' + changes.length + ' change(s)…');
-
-	window.updateAbilities({
-		request: JSON.stringify({
-			oldSave: Eternity.SavedGame.state.info.absolutePath
-			, savedYet: Eternity.Modifications.state.savedYet
-			, changes: changes
-		})
-		, onSuccess: response => {
-			var updated = Eternity.SavedGame.adopt(JSON.parse(response)
-				, appliedLabel('Abilities', changes.length, changes.map(change => change.character)));
-
+	SaveMutation.apply({
+		handler: 'updateAbilities'
+		, payload: {changes: changes}
+		, label: appliedLabel('Abilities', changes.length, changes.map(change => change.character))
+		, fullRender: true
+		, renderState: {
+			activeCharacter: Eternity.SavedGame.state.activeCharacter
+			, view: Eternity.SavedGame.views.ABILITIES
+		}
+		, onStart: () => {
+			self.transition({working: true, character: self.state.character});
+			self.setStatus('Applying ' + changes.length + ' change(s)…');
+		}
+		, onReset: () => {
 			self.reset();
 			self.state.working = false;
-			Eternity.Modifications.transition({modifications: true});
-			Eternity.SavedGame.render({
-				saveData: updated
-				, info: Eternity.SavedGame.state.info
-				, activeCharacter: Eternity.SavedGame.state.activeCharacter
-				, view: Eternity.SavedGame.views.ABILITIES
-			});
-			self.setStatus('Abilities updated. Save to write it to a file.');
 		}
+		, onApplied: () => self.setStatus('Abilities updated. Save to write it to a file.')
 		, onFailure: (code, message) => {
 			self.transition({working: false, character: self.state.character});
 			self.setStatus('Ability update failed: ' + message);
