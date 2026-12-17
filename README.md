@@ -160,6 +160,10 @@ Eternity Keeper was created by **Kim Mantas** in 2015 and 2016 ([original on Bit
 
 The icon is by [Alexander Loginov](http://alexanderloginov.deviantart.com/). Everyone who has worked on the editor is listed in [CONTRIBUTORS](CONTRIBUTORS), and the software it includes in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
+## Code signing
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for the signing policy, team roles, and privacy statement.
+
 ## License
 
 [GNU General Public License v3](LICENSE) or later.
