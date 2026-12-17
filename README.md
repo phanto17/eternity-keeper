@@ -15,10 +15,6 @@ then load the result in the game. Works with the current Steam and GOG versions.
 
 </div>
 
-<br>
-
-![The Inventory tab: the character's equipment around their portrait, quick items and weapon sets below, and every party member's pack beside them](docs/screenshots/inventory.png)
-
 ## What you can change
 
 | Area | What you can do |
