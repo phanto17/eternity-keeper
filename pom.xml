@@ -6,7 +6,7 @@
 
 	<groupId>uk.me.mantas</groupId>
 	<artifactId>eternity</artifactId>
-	<version>1.2.0</version>
+	<version>1.3.0</version>
 
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -253,11 +253,11 @@
 										<launcherErr>Eternity Keeper's launcher failed.</launcherErr>
 									</messages>
 									<versionInfo>
-										<fileVersion>1.2.0.0</fileVersion>
+										<fileVersion>1.3.0.0</fileVersion>
 										<txtFileVersion>${project.version}</txtFileVersion>
 										<fileDescription>Eternity Keeper, a Pillars of Eternity save editor</fileDescription>
 										<copyright>GNU General Public License v3 or later</copyright>
-										<productVersion>1.2.0.0</productVersion>
+										<productVersion>1.3.0.0</productVersion>
 										<txtProductVersion>${project.version}</txtProductVersion>
 										<productName>Eternity Keeper</productName>
 										<companyName>Eternity Keeper contributors</companyName>

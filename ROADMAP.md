@@ -7,8 +7,8 @@ next. Kept next to the code so it stays honest.
 
 ## 1. Where the project actually is
 
-~30,000 lines of Java, 770+ passing JUnit tests plus 5 node-run suites for the
-UI's save merge, search, comparison, undo history and save list, a jQuery/Bootstrap UI running on an
+~30,000 lines of Java, 865 passing JUnit tests plus 7 node-run suites for the
+UI's game rules, inventory model, save merge, search, comparison, undo history and save list, a jQuery/Bootstrap UI running on an
 embedded Chromium (JCEF),
 and a save format that has been reverse-engineered far enough to mint objects
 the game accepts and to rewrite the area files as well as the world state.

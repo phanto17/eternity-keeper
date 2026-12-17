@@ -42,6 +42,12 @@ jobs:
         if: failure()
         run: python .github/scripts/test_failures.py
 
+      - name: UI game rules tests
+        run: node src/test/js/GameRulesTest.js
+
+      - name: UI inventory model tests
+        run: node src/test/js/InventoryModelTest.js
+
       - name: UI merge tests
         run: node src/test/js/SaveMergeTest.js
 

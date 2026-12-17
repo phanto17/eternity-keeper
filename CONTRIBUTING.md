@@ -91,11 +91,11 @@ none of the development setup on it: whenever the packaging or the game-data
 reader changes, when run by hand, and for a tag named `v*`. To release:
 
 1. Set the version in `pom.xml`, and give its section of `CHANGELOG.md` the
-   release date (`## 1.2.0 (2026-11-25)`); push, and wait for `CI` and
+   release date (`## 1.3.0 (2026-12-17)`); push, and wait for `CI` and
    `Package` to pass.
 2. Tag that commit with `v` and the version, and push the tag:
-   `git tag -a v1.2.0 -m "Eternity Keeper 1.2.0"`, then
-   `git push origin refs/tags/v1.2.0`.
+   `git tag -a v1.3.0 -m "Eternity Keeper 1.3.0"`, then
+   `git push origin refs/tags/v1.3.0`.
 3. A few minutes later the tag's `Package` run has built and tested the
    release again and left a draft on the Releases page, holding the zip, the
    installer and their checksums, with a page written by

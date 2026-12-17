@@ -1,5 +1,71 @@
 # Changelog
 
+## 1.3.0 (2026-12-17)
+
+Compatible with *Pillars of Eternity* `v3.10.0.90434` (the controller support
+and Turn-Based Mode update), with faster save comparison, a reflection-free
+serializer, and 25 bug fixes across saving, Undo/Redo, and the interface.
+
+### Pillars of Eternity v3.10.0 compatibility
+
+- **Updated serializer schema and game enums for `v3.10.0.90434`**
+  (`PrerequisiteData.IsNot`, `StatusEffect.ModifiedStat`,
+  `StatusEffectParams`, `CharacterStats.Class`, `PrerequisiteType`, `ItemMod`,
+  and `AchievementTracker`).
+- **Fixed explicit-value enum lookup** so unmapped bitmasks no longer alias
+  Java ordinals, eliminating serializer error log lines across real saves.
+
+### Faster save opening and comparison
+
+- **Faster save comparison**: `Compare` now diffs object trees in a single
+  pass, matches lost and gained items in linear time, and streams `.lvl`
+  area-file comparisons in 64 KB chunks.
+- **Declarative, reflection-free serializer**: Reading and writing saves now
+  uses `wire-schema.json` directly without materializing intermediate mirror
+  objects.
+
+### Fixed
+
+- **Packet references and minting**: `followReference()` now resolves per
+  packet without clobbering earlier packets, `CollectionWithID` elements are
+  supported, minting new objects deep-copies `Location` and `Rotation` so
+  moving a minted item never moves its template, and quest-tracker blob reading
+  checks for cycles and bounds.
+- **Ability, Grimoire, and Stronghold writes**: Raised `.NET` list `Capacity`
+  alongside length in Ability, Grimoire, and Stronghold edits; refused
+  uncatalogued spells in Grimoires instead of silently dropping them;
+  distinguished no-op applies from failures.
+- **Saving, backups, settings, and conversion**: Deferred marking a working save
+  written until `.savegame` packaging succeeds (cleaning up abandoned clones on
+  failure); refused saves missing `MobileObjects.save`; preserved multi-word
+  scene titles; wrote converted saves and `settings.json` atomically (with
+  corrupt-JSON recovery); synchronized `SaveBackups` per folder and removed
+  partial backup folders on failure; guarded `saveinfo.xml` parsing against XML
+  external entities (XXE); added timeouts to Windows registry game-install
+  lookups; invalidated portrait and item catalogs when game data or language
+  changes.
+- **Undo/Redo safety**: Deferred clearing the redo stack until an edit actually
+  commits, rolled back failed post-write reopens so broken edits never enter
+  Redo, added best-effort restore on undo swap failure, and applied portrait
+  paths and images atomically so Undo restores both together.
+- **UI and forms**: Prevented Enter-key page reloads across all 13 forms;
+  unbound duplicate `.stats` input listeners; allowed equipping newly added
+  catalog items before Apply; checked live character class for equipment and
+  slot rules; guarded Loadouts and Achievements toggles against unstaged
+  drafts; stopped Stronghold staging from marking Save dirty before Apply;
+  sent only modified grimoires on Apply; excluded dead companions from character
+  export; debounced portrait and grimoire search; fixed the light-mode selector
+  in `modern.css`.
+
+### Under the hood
+
+- Dropped three retired dependencies (`joox`, `jool`, and `joda-time`), moving
+  timestamps to standard `java.time`.
+- Unified validation under `PacketInvariants`, decomposed large backend and
+  frontend modules, consolidated Chrome 45 CSS, and added automated tests
+  (`GameRulesTest.js`, `InventoryModelTest.js`, architecture boundary checks,
+  and UI regression tests).
+
 ## 1.2.0 (2026-11-25)
 
 The first full release of Eternity Keeper, building on version 0.21a and the

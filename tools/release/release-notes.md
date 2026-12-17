@@ -1,4 +1,4 @@
-A save editor for Pillars of Eternity, for the current Steam and GOG builds of the game (tested with v3.9.5).
+A save editor for Pillars of Eternity, for the current Steam and GOG builds of the game (updated for v3.10.0).
 
 ## Download
 

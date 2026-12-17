@@ -3,7 +3,7 @@
 ; Built by tools\release\build-release.ps1 out of the same staged folder the
 ; zip is made from, so the two always hold the same files:
 ;
-;   ISCC /DAppVersion=1.2.0 /DStage="...\target\release\Eternity Keeper"
+;   ISCC /DAppVersion=1.3.0 /DStage="...\target\release\Eternity Keeper"
 ;        /DOutput="...\target\release" tools\release\installer.iss
 ;
 ; What it does that the zip cannot: a Start menu entry, an entry under
@@ -22,7 +22,7 @@
 #endif
 
 #ifndef AppVersionInfo
-  #define AppVersionInfo "1.2.0.0"
+  #define AppVersionInfo "1.3.0.0"
 #endif
 
 #define AppName "Eternity Keeper"

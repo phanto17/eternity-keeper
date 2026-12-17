@@ -12,7 +12,7 @@ then load the result in the game. Works with the current Steam and GOG versions.
 [![Download: Windows installer and zip](https://img.shields.io/badge/Download-Windows_installer_and_zip-2ea043?style=for-the-badge)](../../releases)
 
 ![Windows: 10 and 11, 64-bit](https://img.shields.io/badge/Windows-10_and_11,_64--bit-0078D4)
-![Pillars of Eternity: tested with v3.9.5](https://img.shields.io/badge/Pillars_of_Eternity-tested_with_v3.9.5-7b3fb3)
+![Pillars of Eternity: v3.10.0 compatible](https://img.shields.io/badge/Pillars_of_Eternity-v3.10.0_compatible-7b3fb3)
 ![License: GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)
 
 </div>
