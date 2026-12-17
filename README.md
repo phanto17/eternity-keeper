@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="src/main/resources/icon.png" alt="" width="104">
-
-# Eternity Keeper
+<img src="docs/screenshots/cover.png" alt="Eternity Keeper" width="100%">
 
 **A save editor for *Pillars of Eternity***
 
